@@ -282,35 +282,66 @@ async function callGeminiInteractions(env, systemInstruction, userPrompt) {
   if (!apiKey || apiKey.includes('PASTE_')) {
     return { usedAi: false, text: null, reason: 'GEMINI_API_KEY belum diisi.' };
   }
-  const model = String(env.GEMINI_MODEL || 'gemini-4-hydrogen').trim();
+  const primaryModel = String(env.GEMINI_MODEL || 'gemini-4-hydrogen').trim();
+  const candidates = Array.from(new Set([
+    primaryModel,
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite'
+  ].filter(Boolean)));
 
-  const res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-      'Api-Revision': '2026-05-20'
-    },
-    body: JSON.stringify({
+  let lastReason = 'Gemini tidak merespons.';
+
+  for (const model of candidates) {
+    const bodyObj = {
       model,
       store: false,
       system_instruction: systemInstruction,
       input: userPrompt
-    })
-  });
+    };
+    if (/^gemini-4-/i.test(model)) {
+      bodyObj.generation_config = { thinking_level: 'low' };
+    }
 
-  if (!res.ok) {
-    const errText = await res.text();
-    console.error('Gemini API error:', res.status, errText.slice(0, 400));
-    return { usedAi: false, text: null, reason: `Gemini HTTP ${res.status}` };
+    try {
+      const res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+          'Api-Revision': '2026-05-20'
+        },
+        body: JSON.stringify(bodyObj)
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        let detail = '';
+        try {
+          const parsed = JSON.parse(errText);
+          detail = parsed?.error?.message || parsed?.message || '';
+        } catch {}
+        if (!detail) detail = errText.replace(/\s+/g, ' ').slice(0, 160);
+        lastReason = `${model} HTTP ${res.status}${detail ? ': ' + detail.slice(0, 140) : ''}`;
+        console.error('Gemini API error:', lastReason);
+        // Jika key tidak valid (401/403), tidak perlu mencoba model lain
+        if (res.status === 401 || res.status === 403) break;
+        continue;
+      }
+
+      const data = await res.json();
+      const text = extractInteractionText(data);
+      if (!text) {
+        lastReason = `${model}: Respons teks Gemini kosong.`;
+        continue;
+      }
+      return { usedAi: true, text, model };
+    } catch (err) {
+      lastReason = `${model}: ${err && err.message ? err.message : 'Network error'}`;
+      console.error('Gemini fetch error:', lastReason);
+    }
   }
 
-  const data = await res.json();
-  const text = extractInteractionText(data);
-  if (!text) {
-    return { usedAi: false, text: null, reason: 'Respons teks Gemini kosong.' };
-  }
-  return { usedAi: true, text, model };
+  return { usedAi: false, text: null, reason: lastReason };
 }
 
 // --- 4. FALLBACK TERSTRUKTUR JIKA GEMINI_API_KEY BELUM DIPASANG ---
@@ -484,6 +515,7 @@ export async function processJcHelperMessage(env, { phone, email, text, channel 
     intent,
     usedAi: aiResult.usedAi,
     model: aiResult.model || null,
+    fallbackReason: aiResult.usedAi ? null : (aiResult.reason || null),
     actionExecuted: false,
     reply: finalReply
   };

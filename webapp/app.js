@@ -4434,18 +4434,24 @@ function loadHelperLogs() {
             const dtStr = l.created_at ? new Date(l.created_at).toLocaleString('id-ID', {
                 day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
             }) : '-';
+            const msgText = l.message_text || l.message || '';
+            const phoneOrEmail = l.user_email || l.wa_phone || l.phone || '-';
+            const reasonHint = l.action_payload && l.action_payload.fallbackReason
+                ? `<p class="text-[10px] text-amber-700 mt-1 font-medium">${escHtml(l.action_payload.fallbackReason)}</p>`
+                : '';
             return `
                 <tr class="hover:bg-slate-50/80 align-top">
                     <td class="py-3 px-4 whitespace-nowrap text-slate-600 font-medium">${escHtml(dtStr)}</td>
                     <td class="py-3 px-4 whitespace-nowrap">
-                        <p class="font-bold text-slate-800">${escHtml(l.user_email || l.phone || '-')}</p>
+                        <p class="font-bold text-slate-800">${escHtml(phoneOrEmail)}</p>
                         <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escHtml(l.user_role || '-')}</span>
                     </td>
                     <td class="py-3 px-4 whitespace-nowrap">
                         <span class="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded border ${dirBadge}">${isOut ? 'BALASAN BOT' : 'PESAN MASUK'}</span>
                         <p class="text-[10px] text-slate-500 mt-1">${escHtml(l.intent || '-')}</p>
+                        ${reasonHint}
                     </td>
-                    <td class="py-3 px-4 text-slate-700 max-w-md whitespace-pre-line break-words">${escHtml((l.message || '').slice(0, 320))}${(l.message || '').length > 320 ? '…' : ''}</td>
+                    <td class="py-3 px-4 text-slate-700 max-w-md whitespace-pre-line break-words">${escHtml(msgText.slice(0, 320))}${msgText.length > 320 ? '…' : ''}</td>
                 </tr>
             `;
         }).join('');
