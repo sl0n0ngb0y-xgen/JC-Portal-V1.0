@@ -1654,15 +1654,16 @@
 
                             <!-- Quick Prompt Chips -->
                             <div class="px-4 py-2.5 bg-white border-t border-slate-100 flex flex-wrap gap-1.5">
-                                <button type="button" onclick="sendQuickHelperPrompt('Cek pinjaman produk yang menunggu ACC')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition-colors">📦 Cek Pinjaman ACC</button>
-                                <button type="button" onclick="sendQuickHelperPrompt('ACC')" class="text-[11px] font-bold px-2.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors">✅ Uji Balas "ACC"</button>
-                                <button type="button" onclick="sendQuickHelperPrompt('Order urgent apa saja hari ini?')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition-colors">🔥 Order Urgent</button>
-                                <button type="button" onclick="sendQuickHelperPrompt('Jadwal studio dan meeting terdekat')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 transition-colors">📅 Jadwal Terdekat</button>
+                                <button type="button" onclick="sendQuickHelperPrompt('Cek sisa cuti saya tahun ini dan SOP cuti terbaru')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 transition-colors">🗓️ Sisa Cuti Saya</button>
+                                <button type="button" onclick="sendQuickHelperPrompt('Cek pinjaman produk yang menunggu ACC')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition-colors">📦 Pinjaman ACC</button>
+                                <button type="button" onclick="prefillHelperPrompt('Booking studio besok jam 13:00-15:00 untuk foto katalog Godwin')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 transition-colors">📸 Booking Studio</button>
+                                <button type="button" onclick="prefillHelperPrompt('Pinjam barang Helm Trail untuk konten TikTok')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors">🛍️ Pinjam Barang</button>
+                                <button type="button" onclick="prefillHelperPrompt('Ajukan cuti besok 1 hari untuk keperluan keluarga')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors">✍️ Ajukan Cuti</button>
                             </div>
 
                             <!-- Form Input Pesan -->
                             <form id="form-helper-chat" onsubmit="handleSendHelperChat(event)" class="p-3 sm:p-4 bg-white border-t border-slate-200 flex items-center gap-2">
-                                <input type="text" id="helper-chat-input" aria-label="Ketik pesan ke JC Helper" required placeholder="Ketik pertanyaan SOP/produk atau perintah ACC..." class="flex-1 px-4 py-2.5 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <input type="text" id="helper-chat-input" aria-label="Ketik pesan ke JC Helper" required placeholder="Tanya SOP/produk, booking studio/meeting, pinjam barang, cuti, atau ACC..." class="flex-1 px-4 py-2.5 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
                                 <button type="submit" id="btn-helper-send" class="jc-touch-btn px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors flex items-center gap-1.5 shrink-0">
                                     <i class="fa-solid fa-paper-plane"></i>
                                     <span class="hidden sm:inline">Kirim</span>
@@ -1675,13 +1676,13 @@
                             <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
                                 <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
                                     <i class="fa-solid fa-bolt text-emerald-600"></i>
-                                    Cara Kerja Approval Cepat WA
+                                    Aksi Tulis AI &amp; Approval Cepat
                                 </h3>
-                                <ol class="text-xs text-slate-600 space-y-2 list-decimal pl-4 leading-relaxed">
-                                    <li>Staf mengajukan <strong>Peminjaman Produk</strong> di portal.</li>
-                                    <li>Kapten Tim / Kepala Divisi cukup balas <strong><code class="bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded">ACC PJM-0001</code></strong> atau <strong><code class="bg-rose-50 text-rose-800 px-1.5 py-0.5 rounded">CANCEL PJM-0001</code></strong>.</li>
-                                    <li>Database Supabase langsung ter-update &amp; layar <strong>Admin Gudang</strong> berubah real-time &lt; 1 detik!</li>
-                                </ol>
+                                <ul class="text-xs text-slate-600 space-y-2 list-disc pl-4 leading-relaxed">
+                                    <li><strong>Booking Studio / Meeting:</strong> Ketik tanggal, jam &amp; keperluan (otomatis cek bentrok &amp; RBAC).</li>
+                                    <li><strong>Pinjam Produk &amp; Cuti:</strong> Langsung tersimpan ke Supabase (cuti tervalidasi SOP 12 hari &amp; 3x/bulan).</li>
+                                    <li><strong>Approval Cepat:</strong> Pimpinan / HRD cukup balas <strong><code class="bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded">ACC PJM-...</code></strong> atau <strong><code class="bg-purple-50 text-purple-800 px-1.5 py-0.5 rounded">ACC CTI-...</code></strong>.</li>
+                                </ul>
                             </div>
 
                             <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">

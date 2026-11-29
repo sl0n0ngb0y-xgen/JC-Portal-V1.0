@@ -4209,6 +4209,14 @@ function sendQuickHelperPrompt(promptText) {
     if (form) form.requestSubmit();
 }
 
+function prefillHelperPrompt(promptText) {
+    const input = document.getElementById('helper-chat-input');
+    if (!input) return;
+    input.value = promptText;
+    input.focus();
+    input.setSelectionRange(promptText.length, promptText.length);
+}
+
 function handleSendHelperChat(e) {
     e.preventDefault();
     const input = document.getElementById('helper-chat-input');
@@ -4273,15 +4281,21 @@ function handleSendHelperChat(e) {
 
         let badge = 'Mode Ringkas';
         let badgeClass = 'bg-slate-100 text-slate-700';
+        const intentStr = String(res.intent || '');
         if (res.actionExecuted) {
-            badge = 'Approval Cepat ⚡';
+            const isApproval = intentStr.includes('approved') || intentStr.includes('cancelled');
+            badge = isApproval ? 'Approval Cepat ⚡' : `Aksi Tulis AI ⚡ (${res.model || 'Gemini'})`;
             badgeClass = 'bg-emerald-100 text-emerald-800';
+            showToast(isApproval ? 'Approval cepat berhasil diproses!' : 'Data berhasil disimpan ke JC PORTAL secara real-time!', 'success');
+        } else if (intentStr.includes('conflict') || intentStr.includes('sop_rejected') || intentStr.includes('invalid_args')) {
+            badge = 'Validasi SOP / Jadwal';
+            badgeClass = 'bg-amber-100 text-amber-800';
+        } else if (intentStr.includes('denied')) {
+            badge = 'RBAC Guard';
+            badgeClass = 'bg-rose-100 text-rose-700';
         } else if (res.usedAi) {
             badge = `Gemini AI (${res.model || 'gemini-4-hydrogen'})`;
             badgeClass = 'bg-brand-100 text-brand-700';
-        } else if (res.intent && String(res.intent).includes('denied')) {
-            badge = 'RBAC Guard';
-            badgeClass = 'bg-rose-100 text-rose-700';
         }
 
         helperChatMessages[typingIdx] = {
