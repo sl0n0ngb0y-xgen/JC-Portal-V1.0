@@ -295,24 +295,56 @@
     }
   }
 
-  // --- CALL CLOUDFLARE WORKER ADMIN API (KHUSUS WEBMASTER) ---
-  async function callAdminUsersApi(action, payload) {
+  // --- HELPER: AMBIL ACCESS TOKEN + AUTO-REFRESH JIKA KEDALUWARSA ---
+  async function fetchWithFreshAuth(endpoint, bodyObj) {
     const { data: sessionData } = await sb.auth.getSession();
-    const token = sessionData?.session?.access_token;
-    if (!token) return { success: false, message: 'Sesi Webmaster tidak ditemukan. Silakan login ulang.' };
+    let token = sessionData?.session?.access_token;
+    if (!token) {
+      return { ok: false, status: 401, json: { success: false, message: 'Sesi login tidak ditemukan. Silakan klik Keluar lalu login ulang.' } };
+    }
 
-    try {
-      const res = await fetch(cfg.ADMIN_API_ENDPOINT || '/api/admin-users', {
+    const doPost = async (bearer) => {
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
+          Authorization: `Bearer ${bearer}`
         },
-        body: JSON.stringify({ action, ...payload })
+        body: JSON.stringify(bodyObj)
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return { success: false, message: json.message || `Gagal menjalankan aksi admin (${res.status}).` };
+      return { ok: res.ok, status: res.status, json };
+    };
+
+    let result = await doPost(token);
+    if (result.status === 401) {
+      const { data: refreshed, error: refErr } = await sb.auth.refreshSession();
+      const newToken = refreshed?.session?.access_token;
+      if (!refErr && newToken) {
+        result = await doPost(newToken);
+      } else {
+        return {
+          ok: false,
+          status: 401,
+          json: {
+            success: false,
+            message: 'Sesi login Anda sudah kedaluwarsa di server. Silakan klik tombol "Keluar" di sidebar lalu login ulang.'
+          }
+        };
+      }
+    }
+    return result;
+  }
+
+  // --- CALL CLOUDFLARE WORKER ADMIN API (KHUSUS WEBMASTER) ---
+  async function callAdminUsersApi(action, payload) {
+    try {
+      const { ok, status, json } = await fetchWithFreshAuth(
+        cfg.ADMIN_API_ENDPOINT || '/api/admin-users',
+        { action, ...payload }
+      );
+      if (!ok) {
+        return { success: false, message: json.message || `Gagal menjalankan aksi admin (${status}).` };
       }
       return json;
     } catch (err) {
@@ -325,22 +357,13 @@
 
   // --- CALL CLOUDFLARE WORKER JC HELPER API ---
   async function callJcHelperApi(action, payload) {
-    const { data: sessionData } = await sb.auth.getSession();
-    const token = sessionData?.session?.access_token;
-    if (!token) return { success: false, message: 'Sesi login diperlukan untuk menggunakan JC Helper.' };
-
     try {
-      const res = await fetch(cfg.JC_HELPER_ENDPOINT || '/api/jc-helper', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ action, ...(payload || {}) })
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return { success: false, message: json.message || `JC Helper API gagal (${res.status}).` };
+      const { ok, status, json } = await fetchWithFreshAuth(
+        cfg.JC_HELPER_ENDPOINT || '/api/jc-helper',
+        { action, ...(payload || {}) }
+      );
+      if (!ok) {
+        return { success: false, message: json.message || `JC Helper API gagal (${status}).` };
       }
       return json;
     } catch (err) {
@@ -905,7 +928,7 @@
     },
     async signOut() {
       stopRealtimeSubscriptions();
-      try { await sb.auth.signOut(); } catch {}
+      try { await sb.auth.signOut({ scope: 'local' }); } catch {}
     },
     startRealtime: startRealtimeSubscriptions,
     stopRealtime: stopRealtimeSubscriptions
