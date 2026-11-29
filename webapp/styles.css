@@ -148,6 +148,9 @@ main.jc-main-content {
         box-shadow: none !important;
         border-radius: 0 !important;
     }
+    .print-show-block {
+        display: block !important;
+    }
     body:not(.printing-designer-eval) .print-only {
         display: block !important;
     }

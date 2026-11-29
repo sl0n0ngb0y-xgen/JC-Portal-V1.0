@@ -1540,7 +1540,10 @@ function renderAnnouncements() {
         : announcements;
 
     if (visibleAnnouncements.length === 0) {
-        container.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">${isGuest ? 'Belum ada pengumuman dari HRD saat ini.' : 'Belum ada pengumuman kantor.'}</p>`;
+        const msg = !isInitialDataLoaded
+            ? 'Memuat pengumuman real-time...'
+            : (isGuest ? 'Belum ada pengumuman dari HRD saat ini.' : 'Belum ada pengumuman kantor.');
+        container.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">${msg}</p>`;
         return;
     }
     container.innerHTML = visibleAnnouncements.map(item => {
@@ -1607,7 +1610,8 @@ function handleAddAnnouncement(e) {
 function renderJobVacancies() {
     const container = document.getElementById('job-vacancy-list');
     if (jobVacancies.length === 0) {
-        container.innerHTML = '<p class="text-xs text-slate-500 text-center py-6">Belum ada posisi lowongan terbuka saat ini.</p>';
+        const msg = !isInitialDataLoaded ? 'Memuat info lowongan real-time...' : 'Belum ada posisi lowongan terbuka saat ini.';
+        container.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">${msg}</p>`;
         return;
     }
     container.innerHTML = jobVacancies.map(job => {
@@ -1744,6 +1748,13 @@ const STATUS_STYLES = {
         Menunggu: 'bg-amber-50 text-amber-800 border-amber-200',
         Ya: 'bg-emerald-50 text-emerald-800 border-emerald-200',
         Cancel: 'bg-rose-50 text-rose-800 border-rose-200'
+    },
+    booking: {
+        Terbooking: 'bg-brand-50 text-brand-700 border-brand-200',
+        Terjadwal: 'bg-sky-50 text-sky-700 border-sky-200',
+        Booked: 'bg-brand-50 text-brand-700 border-brand-200',
+        Selesai: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        Dibatalkan: 'bg-rose-50 text-rose-700 border-rose-200'
     }
 };
 
@@ -1973,7 +1984,7 @@ function renderDesignTable() {
                     </label>
                 </td>
                 <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                    ${canDel ? `<button aria-label="Hapus Order" onclick="requestDeleteRecord('design', '${safeId}')" title="Hapus Order" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : (isLockedDone ? '<span title="Order sudah Selesai (Read-Only)" class="text-slate-300 text-xs"><i class="fa-solid fa-lock"></i></span>' : '<span class="text-[11px] text-slate-300">-</span>')}
+                    ${canDel ? `<button aria-label="Hapus Order" onclick="requestDeleteRecord('design', '${safeId}')" title="Hapus Order" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : (isLockedDone ? '<span title="Order sudah Selesai (Read-Only)" class="text-slate-500 text-xs"><i class="fa-solid fa-lock"></i></span>' : '<span class="text-[11px] text-slate-500">-</span>')}
                 </td>
             </tr>
         `;
@@ -2005,7 +2016,7 @@ function renderDesignTable() {
                             <p class="font-bold text-slate-900 text-sm mt-1 whitespace-pre-line">${escHtml(order.produk)}</p>
                             <p class="text-[11px] font-medium text-brand-600">${escHtml(order.jenis)} &bull; Oleh ${escHtml(order.creatorName || '-')}</p>
                         </div>
-                        ${canDel ? `<button type="button" aria-label="Hapus Order" onclick="requestDeleteRecord('design', '${safeId}')" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 rounded-lg shrink-0"><i class="fa-solid fa-trash-can"></i></button>` : (isLockedDone ? '<span class="text-slate-400 p-1 shrink-0" title="Read-Only"><i class="fa-solid fa-lock text-xs"></i></span>' : '')}
+                        ${canDel ? `<button type="button" aria-label="Hapus Order" onclick="requestDeleteRecord('design', '${safeId}')" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 rounded-lg shrink-0"><i class="fa-solid fa-trash-can"></i></button>` : (isLockedDone ? '<span class="text-slate-500 p-1 shrink-0" title="Read-Only"><i class="fa-solid fa-lock text-xs"></i></span>' : '')}
                     </div>
 
                     ${order.keterangan ? `<p class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 whitespace-pre-line">${escHtml(order.keterangan)}</p>` : ''}
@@ -2574,41 +2585,39 @@ function renderStudioTable() {
         .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
 
     if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-xs text-slate-500">Belum ada jadwal studio pada tanggal ini.</td></tr>`;
+        const msg = !isInitialDataLoaded ? 'Memuat jadwal studio real-time...' : 'Belum ada jadwal studio pada tanggal ini.';
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-xs text-slate-500">${msg}</td></tr>`;
         return;
     }
 
     tbody.innerHTML = filtered.map(b => {
-        let statusBadge = 'bg-brand-50 text-brand-700 border-brand-200';
-        if (b.status === 'Sedang Dipakai') statusBadge = 'bg-amber-50 text-amber-700 border-amber-200';
-        else if (b.status === 'Selesai') statusBadge = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-        else if (b.status === 'Dibatalkan') statusBadge = 'bg-rose-50 text-rose-700 border-rose-200';
+        const normalizedSt = b.status === 'Booked' ? 'Terbooking' : (b.status || 'Terbooking');
+        const statusBadge = STATUS_STYLES.booking[normalizedSt] || STATUS_STYLES.booking.Terbooking;
 
         const canDel = canDeleteRecord(b.creatorEmail);
         const canEditStatus = canEditOwnedRecord(b.creatorEmail, perms.canBookStudio);
 
         return `
             <tr class="hover:bg-slate-50/80 transition-colors">
-                <td class="py-3.5 px-4 whitespace-nowrap font-semibold text-xs text-slate-800">${formatDateID(b.date)}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap font-semibold text-xs text-slate-800">${escHtml(formatDateID(b.date))}</td>
                 <td class="py-3.5 px-4 whitespace-nowrap">
-                    <span class="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">${b.startTime} - ${b.endTime}</span>
+                    <span class="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">${escHtml(b.startTime)} - ${escHtml(b.endTime)}</span>
                 </td>
-                <td class="py-3.5 px-4 whitespace-nowrap text-xs font-semibold text-slate-800">${b.user}</td>
-                <td class="py-3.5 px-4 text-xs text-slate-700 max-w-xs font-medium">${b.keperluan}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap text-xs font-semibold text-slate-800">${escHtml(b.user)}</td>
+                <td class="py-3.5 px-4 text-xs text-slate-700 max-w-xs font-medium">${escHtml(b.keperluan)}</td>
                 <td class="py-3.5 px-4 whitespace-nowrap">
-                    <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700">${b.divisi}</span>
+                    <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700">${escHtml(b.divisi)}</span>
                 </td>
-                <td class="py-3.5 px-4 text-xs text-slate-500">${b.peralatan || '-'}</td>
+                <td class="py-3.5 px-4 text-xs text-slate-500">${escHtml(b.peralatan || '-')}</td>
                 <td class="py-3.5 px-4 whitespace-nowrap">
-                    <select onchange="updateStudioStatus('${escHtml(b.id)}', this.value)" ${!canEditStatus ? 'disabled' : ''} title="${canEditStatus ? 'Ubah status jadwal Anda' : 'Hanya pembuat jadwal yang dapat mengubah status ini'}" class="text-xs font-semibold border rounded-lg px-2.5 py-1.5 focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${statusBadge}">
-                        <option value="Booked" ${b.status === 'Booked' ? 'selected' : ''}>Booked</option>
-                        <option value="Sedang Dipakai" ${b.status === 'Sedang Dipakai' ? 'selected' : ''}>Sedang Dipakai</option>
-                        <option value="Selesai" ${b.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
-                        <option value="Dibatalkan" ${b.status === 'Dibatalkan' ? 'selected' : ''}>Dibatalkan</option>
+                    <select aria-label="Status jadwal studio" onchange="updateStudioStatus('${escHtml(b.id)}', this.value)" ${!canEditStatus ? 'disabled' : ''} title="${canEditStatus ? 'Ubah status jadwal Anda' : 'Hanya pembuat jadwal yang dapat mengubah status ini'}" class="text-xs font-semibold border rounded-lg px-2.5 py-1.5 focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${statusBadge}">
+                        <option value="Terbooking" ${normalizedSt === 'Terbooking' ? 'selected' : ''}>Terbooking</option>
+                        <option value="Selesai" ${normalizedSt === 'Selesai' ? 'selected' : ''}>Selesai</option>
+                        <option value="Dibatalkan" ${normalizedSt === 'Dibatalkan' ? 'selected' : ''}>Dibatalkan</option>
                     </select>
                 </td>
                 <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                    ${canDel ? `<button aria-label="Hapus Jadwal" onclick="requestDeleteRecord('studio', '${escHtml(b.id)}')" title="Hapus Jadwal" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : '<span class="text-[11px] text-slate-300">-</span>'}
+                    ${canDel ? `<button aria-label="Hapus Jadwal" onclick="requestDeleteRecord('studio', '${escHtml(b.id)}')" title="Hapus Jadwal" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : '<span class="text-[11px] text-slate-500">-</span>'}
                 </td>
             </tr>
         `;
@@ -2715,41 +2724,39 @@ function renderMeetingTable() {
         .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
 
     if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-xs text-slate-500">Belum ada jadwal meeting pada filter yang dipilih.</td></tr>`;
+        const msg = !isInitialDataLoaded ? 'Memuat jadwal meeting real-time...' : 'Belum ada jadwal meeting pada filter yang dipilih.';
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-xs text-slate-500">${msg}</td></tr>`;
         return;
     }
 
     tbody.innerHTML = filtered.map(m => {
-        let statusBadge = 'bg-sky-50 text-sky-700 border-sky-200';
-        if (m.status === 'Berlangsung') statusBadge = 'bg-amber-50 text-amber-700 border-amber-200';
-        else if (m.status === 'Selesai') statusBadge = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-        else if (m.status === 'Dibatalkan') statusBadge = 'bg-rose-50 text-rose-700 border-rose-200';
+        const normalizedSt = m.status === 'Booked' ? 'Terjadwal' : (m.status || 'Terjadwal');
+        const statusBadge = STATUS_STYLES.booking[normalizedSt] || STATUS_STYLES.booking.Terjadwal;
 
         const canDel = canDeleteRecord(m.creatorEmail);
         const canEditStatus = canEditOwnedRecord(m.creatorEmail, perms.canBookMeeting);
 
         return `
             <tr class="hover:bg-slate-50/80 transition-colors">
-                <td class="py-3.5 px-4 whitespace-nowrap font-semibold text-xs text-slate-800">${formatDateID(m.date)}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap font-semibold text-xs text-slate-800">${escHtml(formatDateID(m.date))}</td>
                 <td class="py-3.5 px-4 whitespace-nowrap">
-                    <span class="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">${m.startTime} - ${m.endTime}</span>
+                    <span class="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">${escHtml(m.startTime)} - ${escHtml(m.endTime)}</span>
                 </td>
-                <td class="py-3.5 px-4 whitespace-nowrap text-xs font-bold text-sky-700">${m.room}</td>
-                <td class="py-3.5 px-4 whitespace-nowrap text-xs font-semibold text-slate-800">${m.user}</td>
-                <td class="py-3.5 px-4 text-xs text-slate-700 max-w-xs font-medium">${m.agenda}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap text-xs font-bold text-sky-700">${escHtml(m.room)}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap text-xs font-semibold text-slate-800">${escHtml(m.user)}</td>
+                <td class="py-3.5 px-4 text-xs text-slate-700 max-w-xs font-medium">${escHtml(m.agenda)}</td>
                 <td class="py-3.5 px-4 whitespace-nowrap">
-                    <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">${m.divisi}</span>
+                    <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">${escHtml(m.divisi)}</span>
                 </td>
                 <td class="py-3.5 px-4 whitespace-nowrap">
-                    <select onchange="updateMeetingStatus('${escHtml(m.id)}', this.value)" ${!canEditStatus ? 'disabled' : ''} title="${canEditStatus ? 'Ubah status meeting Anda' : 'Hanya pembuat jadwal yang dapat mengubah status ini'}" class="text-xs font-semibold border rounded-lg px-2.5 py-1.5 focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${statusBadge}">
-                        <option value="Booked" ${m.status === 'Booked' ? 'selected' : ''}>Booked</option>
-                        <option value="Berlangsung" ${m.status === 'Berlangsung' ? 'selected' : ''}>Berlangsung</option>
-                        <option value="Selesai" ${m.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
-                        <option value="Dibatalkan" ${m.status === 'Dibatalkan' ? 'selected' : ''}>Dibatalkan</option>
+                    <select aria-label="Status jadwal meeting" onchange="updateMeetingStatus('${escHtml(m.id)}', this.value)" ${!canEditStatus ? 'disabled' : ''} title="${canEditStatus ? 'Ubah status meeting Anda' : 'Hanya pembuat jadwal yang dapat mengubah status ini'}" class="text-xs font-semibold border rounded-lg px-2.5 py-1.5 focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${statusBadge}">
+                        <option value="Terjadwal" ${normalizedSt === 'Terjadwal' ? 'selected' : ''}>Terjadwal</option>
+                        <option value="Selesai" ${normalizedSt === 'Selesai' ? 'selected' : ''}>Selesai</option>
+                        <option value="Dibatalkan" ${normalizedSt === 'Dibatalkan' ? 'selected' : ''}>Dibatalkan</option>
                     </select>
                 </td>
                 <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                    ${canDel ? `<button aria-label="Hapus Jadwal Meeting" onclick="requestDeleteRecord('meeting', '${escHtml(m.id)}')" title="Hapus Jadwal Meeting" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : '<span class="text-[11px] text-slate-300">-</span>'}
+                    ${canDel ? `<button aria-label="Hapus Jadwal Meeting" onclick="requestDeleteRecord('meeting', '${escHtml(m.id)}')" title="Hapus Jadwal Meeting" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : '<span class="text-[11px] text-slate-500">-</span>'}
                 </td>
             </tr>
         `;
@@ -3216,7 +3223,7 @@ function renderProductLoansTable() {
                 <td class="py-3.5 px-4 text-center whitespace-nowrap">
                     ${canDel
                         ? `<button aria-label="Hapus Peminjaman" type="button" onclick="requestDeleteRecord('loan', '${safeId}')" title="Hapus Peminjaman" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>`
-                        : (isReturnedComplete ? '<span title="Barang sudah kembali & di-ACC Gudang" class="text-emerald-500 text-xs"><i class="fa-solid fa-lock"></i></span>' : '<span class="text-[11px] text-slate-300">-</span>')
+                        : (isReturnedComplete ? '<span title="Barang sudah kembali & di-ACC Gudang" class="text-emerald-600 text-xs"><i class="fa-solid fa-lock"></i></span>' : '<span class="text-[11px] text-slate-500">-</span>')
                     }
                 </td>
             </tr>
@@ -3779,7 +3786,15 @@ function populateWebmasterHistoryYears(resetToLatest = false) {
     }
 }
 
-function renderWebmasterHistory() {
+let wmHistoryShowAll = false;
+const WM_HISTORY_LIMIT = 100;
+
+function toggleWmHistoryShowAll() {
+    wmHistoryShowAll = !wmHistoryShowAll;
+    renderWebmasterHistory();
+}
+
+function renderWebmasterHistory(forceFull = false) {
     const tbody = document.getElementById('wm-history-tbody');
     if (!tbody) return;
 
@@ -3811,28 +3826,43 @@ function renderWebmasterHistory() {
     document.getElementById('wm-hist-other').textContent = filtered.filter(i => ['ANNOUNCEMENT', 'JOB', 'PRODUCT', 'LOAN'].includes(i.moduleKey)).length;
 
     if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-xs text-slate-500">Tidak ada data histori yang cocok dengan filter laporan.</td></tr>`;
+        const msg = !isInitialDataLoaded ? 'Memuat histori aktivitas real-time...' : 'Tidak ada data histori yang cocok dengan filter laporan.';
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-xs text-slate-500">${msg}</td></tr>`;
         return;
     }
 
-    tbody.innerHTML = filtered.map((item, idx) => `
+    const showAll = forceFull || wmHistoryShowAll || filtered.length <= WM_HISTORY_LIMIT;
+    const visible = showAll ? filtered : filtered.slice(0, WM_HISTORY_LIMIT);
+
+    const rowsHtml = visible.map((item, idx) => `
         <tr class="hover:bg-slate-50/80 transition-colors align-top">
             <td class="py-3 px-4 text-center font-semibold text-slate-500">${idx + 1}</td>
-            <td class="py-3 px-4 whitespace-nowrap font-semibold text-slate-800">${formatDateID(item.dateISO)}</td>
+            <td class="py-3 px-4 whitespace-nowrap font-semibold text-slate-800">${escHtml(formatDateID(item.dateISO))}</td>
             <td class="py-3 px-4 whitespace-nowrap">
-                <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-md border ${item.badgeClass}">${item.moduleLabel}</span>
+                <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-md border ${item.badgeClass}">${escHtml(item.moduleLabel)}</span>
             </td>
-            <td class="py-3 px-4 whitespace-nowrap font-bold text-slate-700">${item.refId}</td>
+            <td class="py-3 px-4 whitespace-nowrap font-bold text-slate-700">${escHtml(item.refId)}</td>
             <td class="py-3 px-4 max-w-md">
-                <p class="font-bold text-slate-900">${item.title}</p>
-                <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">${item.detail}</p>
+                <p class="font-bold text-slate-900">${escHtml(item.title)}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">${escHtml(item.detail)}</p>
             </td>
-            <td class="py-3 px-4 whitespace-nowrap text-slate-700 font-medium">${item.actor}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-slate-700 font-medium">${escHtml(item.actor)}</td>
             <td class="py-3 px-4 whitespace-nowrap">
-                <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800">${item.status}</span>
+                <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800">${escHtml(item.status)}</span>
             </td>
         </tr>
     `).join('');
+
+    const capRowHtml = (!forceFull && filtered.length > WM_HISTORY_LIMIT)
+        ? `<tr class="no-print bg-slate-50"><td colspan="7" class="py-3 px-4 text-center">
+            <span class="text-xs text-slate-600 mr-3">Menampilkan ${visible.length} dari ${filtered.length} aktivitas.</span>
+            <button type="button" onclick="toggleWmHistoryShowAll()" class="jc-touch-btn px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition-colors">
+                ${wmHistoryShowAll ? `Batasi ${WM_HISTORY_LIMIT} Baris` : `Tampilkan Semua (${filtered.length})`}
+            </button>
+          </td></tr>`
+        : '';
+
+    tbody.innerHTML = rowsHtml + capRowHtml;
 }
 
 function printWebmasterReport() {
@@ -3840,6 +3870,7 @@ function printWebmasterReport() {
         showToast('Hanya Webmaster yang dapat mencetak laporan gabungan.', 'error');
         return;
     }
+    renderWebmasterHistory(true);
 
     const modSelect = document.getElementById('wm-filter-module');
     const yearVal = document.getElementById('wm-filter-year').value;
