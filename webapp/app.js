@@ -1,0 +1,3896 @@
+// JC PORTAL V.2.0 — Core Web Application Logic (Externalized for Edge/PWA Caching)
+// --- 0. SETUP TANGGAL REAL-TIME ---
+const todayObj = new Date();
+const formatDateISO = (d) => d.toISOString().split('T')[0];
+const formatDateID = (isoStr) => {
+    if (!isoStr || !isoStr.includes('-')) return isoStr;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const [y, m, day] = isoStr.split('-');
+    return `${day} ${months[parseInt(m, 10) - 1]} ${y}`;
+};
+
+const formatShortDeadlineID = (val, timeOpt = '') => {
+    if (!val) return '-';
+    const str = String(val).trim();
+    if (!str || str === '-') return '-';
+
+    const daysID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    const monthsID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const monthLookup = {
+        jan: 0, januari: 0, january: 0,
+        feb: 1, februari: 1, february: 1,
+        mar: 2, maret: 2, march: 2,
+        apr: 3, april: 3,
+        mei: 4, may: 4,
+        jun: 5, juni: 5, june: 5,
+        jul: 6, juli: 6, july: 6,
+        agu: 7, ags: 7, agustus: 7, aug: 7, august: 7,
+        sep: 8, sept: 8, september: 8,
+        okt: 9, oktober: 9, oct: 9, october: 9,
+        nov: 10, november: 10,
+        des: 11, desember: 11, dec: 11, december: 11
+    };
+
+    const fmtDateObj = (dObj, hhmm) => {
+        const dayName = daysID[dObj.getDay()];
+        const dd = String(dObj.getDate()).padStart(2, '0');
+        const mon = monthsID[dObj.getMonth()];
+        const yy = String(dObj.getFullYear()).slice(-2);
+        const shortStr = `${dayName}, ${dd} ${mon} ${yy}`;
+        return (hhmm && hhmm !== '00:00') ? `${shortStr} ${hhmm}` : shortStr;
+    };
+
+    // Ekstrak jam sederhana HH:MM (tanpa GMT)
+    let hhmm = String(timeOpt || '').trim();
+    if (!hhmm) {
+        const tm = str.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\b/);
+        if (tm) hhmm = `${tm[1].padStart(2, '0')}:${tm[2]}`;
+    }
+
+    // 1. Jika string mengandung GMT (hasil konversi Date string)
+    if (/GMT[+-]\d{4}/i.test(str)) {
+        const parsedJs = new Date(str);
+        if (!isNaN(parsedJs.getTime())) {
+            const jsTime = `${String(parsedJs.getHours()).padStart(2, '0')}:${String(parsedJs.getMinutes()).padStart(2, '0')}`;
+            return fmtDateObj(parsedJs, hhmm || jsTime);
+        }
+    }
+
+    const datePart = str.replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b.*$/i, '').replace(/\s*GMT[+-]\d{4}.*$/i, '').trim();
+
+    // 2. ISO YYYY-MM-DD
+    const isoM = datePart.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (isoM) {
+        const dObj = new Date(Number(isoM[1]), Number(isoM[2]) - 1, Number(isoM[3]));
+        return fmtDateObj(dObj, hhmm);
+    }
+
+    // 3. Format teks Indonesia ("21 Nov 2026", "Sab, 21 Nov 26", dll.)
+    const txtM = datePart.toLowerCase().match(/(\d{1,2})\s+([a-z]+)[\s']*(\d{2,4})/);
+    if (txtM && monthLookup[txtM[2]] !== undefined) {
+        const yyyy = txtM[3].length === 2 ? Number('20' + txtM[3]) : Number(txtM[3]);
+        const dObj = new Date(yyyy, monthLookup[txtM[2]], Number(txtM[1]));
+        return fmtDateObj(dObj, hhmm);
+    }
+
+    return datePart + (hhmm && hhmm !== '00:00' ? ` ${hhmm}` : '');
+};
+
+const renderDeadlineCellHtml = (rawDeadline, isActiveUrgent) => {
+    const formatted = formatShortDeadlineID(rawDeadline);
+    if (!formatted || formatted === '-') {
+        return '<span class="text-xs font-semibold text-slate-500">-</span>';
+    }
+    const timeM = formatted.match(/\s(\d{2}:\d{2})$/);
+    const dateOnly = timeM ? formatted.slice(0, -6) : formatted;
+    const timeOnly = timeM ? timeM[1] : '';
+    const badgeCls = isActiveUrgent
+        ? 'text-rose-700 bg-rose-100/80 border border-rose-200'
+        : 'text-slate-700 bg-slate-100 border border-slate-200/80';
+    return `
+        <div class="inline-flex flex-col items-start gap-1">
+            <span class="text-xs font-bold ${badgeCls} px-2.5 py-1 rounded-lg">${escHtml(dateOnly)}</span>
+            ${timeOnly ? `<span class="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-md"><i class="fa-regular fa-clock text-[11px]"></i>${escHtml(timeOnly)}</span>` : ''}
+        </div>
+    `;
+};
+
+const getNowTimestampISO = () => {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+
+const extractHHMM = (ts) => {
+    if (!ts) return '';
+    const str = String(ts).trim();
+    const m = str.match(/(?:T|\s|^)(\d{1,2}):(\d{2})/);
+    return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
+};
+
+const formatTimestampShortID = (ts) => {
+    if (!ts) return '-';
+    const str = String(ts).trim();
+    if (!str) return '-';
+    const m = str.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+    if (m) {
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        return `${m[3]} ${months[Number(m[2]) - 1]} ${m[1].slice(-2)} ${m[4]}:${m[5]}`;
+    }
+    return formatShortDeadlineID(str);
+};
+
+const parseTimestampMs = (ts) => {
+    if (!ts) return null;
+    const str = String(ts).trim().replace(' ', 'T');
+    const m = str.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+    if (m) {
+        return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] || 0)).getTime();
+    }
+    const parsed = Date.parse(str);
+    return isNaN(parsed) ? null : parsed;
+};
+
+const formatMinutesID = (totalMinutes) => {
+    if (totalMinutes == null || isNaN(totalMinutes) || totalMinutes < 0) return '-';
+    const mins = Math.round(totalMinutes);
+    if (mins < 60) return `${mins} mnt`;
+    const hours = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    if (hours < 24) return remMins > 0 ? `${hours} jam ${remMins} mnt` : `${hours} jam`;
+    const days = Math.floor(hours / 24);
+    const remHours = hours % 24;
+    return remHours > 0 ? `${days} hr ${remHours} jam` : `${days} hr`;
+};
+
+const computeJobDurationInfo = (order) => {
+    const startMs = parseTimestampMs(order.startedAt);
+    const endMs = parseTimestampMs(order.completedAt);
+    if (order.status === 'Selesai') {
+        if (startMs && endMs && endMs >= startMs) {
+            const mins = (endMs - startMs) / 60000;
+            return { minutes: mins, label: formatMinutesID(mins), isMeasured: true };
+        }
+        return { minutes: null, label: 'Data Impor (tanpa jam)', isMeasured: false };
+    }
+    if (order.status === 'Cancel') {
+        if (startMs && endMs && endMs >= startMs) {
+            return { minutes: null, label: 'Dibatalkan', isMeasured: false };
+        }
+        return { minutes: null, label: 'Dibatalkan', isMeasured: false };
+    }
+    // Ongoing: Antrean / Pending / Revisi
+    if (startMs) {
+        const mins = Math.max(0, (Date.now() - startMs) / 60000);
+        return { minutes: mins, label: `Berjalan: ${formatMinutesID(mins)}`, isMeasured: false };
+    }
+    if (order.dateISO && /^\d{4}-\d{2}-\d{2}$/.test(order.dateISO)) {
+        const p = order.dateISO.split('-');
+        const approxStart = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 9, 0, 0).getTime();
+        const mins = Math.max(0, (Date.now() - approxStart) / 60000);
+        return { minutes: mins, label: `± ${formatMinutesID(mins)}`, isMeasured: false };
+    }
+    return { minutes: null, label: '-', isMeasured: false };
+};
+
+const formatDayDateTimeShortID = (ts) => {
+    if (!ts) return '-';
+    const str = String(ts).trim();
+    if (!str) return '-';
+    const daysID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    const monthsID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const m = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+    if (m) {
+        const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+        const base = `${daysID[d.getDay()]}, ${m[3]} ${monthsID[Number(m[2]) - 1]} ${m[1].slice(-2)}`;
+        return (m[4] && m[5]) ? `${base} • ${m[4]}:${m[5]}` : base;
+    }
+    return formatShortDeadlineID(str);
+};
+
+const todayStr = formatDateISO(todayObj);
+const tomorrowObj = new Date(todayObj);
+tomorrowObj.setDate(todayObj.getDate() + 1);
+const tomorrowStr = formatDateISO(tomorrowObj);
+const currentYearStr = String(todayObj.getFullYear());
+const currentMonthStr = String(todayObj.getMonth() + 1).padStart(2, '0');
+
+// --- 1. KONFIGURASI MATRIKS HAK AKSES (RBAC) ---
+const ROLE_PERMISSIONS = {
+    WEBMASTER: {
+        label: 'Webmaster',
+        summary: 'Akses penuh: Manage user/role & hapus item semua modul',
+        canCreateAnnouncement: true,
+        canCreateJob: true,
+        canBookStudio: true,
+        canBookMeeting: true,
+        canCreatePK: true,
+        canCreateOrder: true,
+        canEditDesignProgress: true,
+        canAccOrder: true,
+        canManageUsers: true,
+        canViewDesignerEval: true,
+        canRequestLoan: true,
+        canAccLoanLeader: true,
+        canManageLoanStatus: true,
+        canAccLoanWarehouse: true
+    },
+    WEB_ADMIN: {
+        label: 'Web Admin',
+        summary: 'Akses operasional penuh semua modul (tanpa manajemen role Webmaster)',
+        canCreateAnnouncement: true,
+        canCreateJob: true,
+        canBookStudio: true,
+        canBookMeeting: true,
+        canCreatePK: true,
+        canCreateOrder: true,
+        canEditDesignProgress: true,
+        canAccOrder: true,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: false,
+        canManageLoanStatus: true,
+        canAccLoanWarehouse: false
+    },
+    KEPALA_MP: {
+        label: 'Kepala Marketplace',
+        summary: 'Buat pengumuman, tambah PK, booking meeting, ACC peminjaman produk',
+        canCreateAnnouncement: true,
+        canCreateJob: false,
+        canBookStudio: false,
+        canBookMeeting: true,
+        canCreatePK: true,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: true,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    HRD: {
+        label: 'HRD',
+        summary: 'Buat pengumuman, isi lowongan kerja, booking meeting, pinjam produk',
+        canCreateAnnouncement: true,
+        canCreateJob: true,
+        canBookStudio: false,
+        canBookMeeting: true,
+        canCreatePK: false,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    KEPALA_DM: {
+        label: 'Kepala Digital Marketing',
+        summary: 'Buat pengumuman, booking meeting, tambah PK, ACC peminjaman produk',
+        canCreateAnnouncement: true,
+        canCreateJob: false,
+        canBookStudio: false,
+        canBookMeeting: true,
+        canCreatePK: true,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: true,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    KEPALA_BRANDING: {
+        label: 'Kepala Tim Branding',
+        summary: 'Booking meeting, booking studio foto, tambah PK, ACC peminjaman produk',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: true,
+        canBookMeeting: true,
+        canCreatePK: true,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: true,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    KEPALA_DESAIN: {
+        label: 'Kepala Divisi Desain',
+        summary: 'Edit Job Tracker (Buat order, revisi, ACC), evaluasi staff desain, ACC peminjaman produk, booking meeting & studio',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: true,
+        canBookMeeting: true,
+        canCreatePK: false,
+        canCreateOrder: true,
+        canEditDesignProgress: false,
+        canAccOrder: true,
+        canManageUsers: false,
+        canViewDesignerEval: true,
+        canRequestLoan: true,
+        canAccLoanLeader: true,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    KEPALA_KONTEN: {
+        label: 'Kepala Divisi Konten',
+        summary: 'Edit Job Tracker (Buat order, revisi, ACC), ACC peminjaman produk, booking meeting & studio foto',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: true,
+        canBookMeeting: true,
+        canCreatePK: false,
+        canCreateOrder: true,
+        canEditDesignProgress: false,
+        canAccOrder: true,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: true,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    KAPTEN_TIM: {
+        label: 'Kapten Tim',
+        summary: 'ACC peminjaman produk (Ya/Cancel), ajukan peminjaman, booking meeting & studio foto',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: true,
+        canBookMeeting: true,
+        canCreatePK: false,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: true,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    DESIGNER: {
+        label: 'Staff Desain',
+        summary: 'Edit Job Tracker (PIC/Status/Hasil), booking studio foto, ajukan peminjaman produk',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: true,
+        canBookMeeting: false,
+        canCreatePK: false,
+        canCreateOrder: false,
+        canEditDesignProgress: true,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    ADMIN_MP: {
+        label: 'Admin MP',
+        summary: 'Edit Job Tracker (Buat order, ajukan revisi, centang ACC), ajukan peminjaman produk',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: false,
+        canBookMeeting: false,
+        canCreatePK: false,
+        canCreateOrder: true,
+        canEditDesignProgress: false,
+        canAccOrder: true,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    ADMIN_GUDANG: {
+        label: 'Admin Gudang',
+        summary: 'Kelola status Peminjaman Produk (Booking s/d Selesai!) & ACC pengembalian barang ke gudang',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: false,
+        canBookMeeting: false,
+        canCreatePK: false,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: false,
+        canManageLoanStatus: true,
+        canAccLoanWarehouse: true
+    },
+    GUEST: {
+        label: 'Guest (Tamu)',
+        summary: 'Read-Only (Hanya Pengumuman HRD & Info Lowongan Kerja)',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: false,
+        canBookMeeting: false,
+        canCreatePK: false,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: false,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    }
+};
+
+// --- 2. STATE PENGGUNA & WHITELIST (DIISI REAL-TIME DARI SUPABASE) ---
+let registeredUsers = [];
+
+const TEAM_WHATSAPP_DIRECTORY = {
+    'Fauzie': '',
+    'Putra': '',
+    'Juan': '',
+    'Riko': ''
+};
+
+const IS_GAS_ENV = Boolean(window.JC_CLOUD_ADAPTER && window.JC_CLOUD_ADAPTER.isReady);
+const SHEET_BY_MODULE = {
+    announcement: 'Pengumuman',
+    job: 'Lowongan_Kerja',
+    design: 'Order_Desain',
+    studio: 'Jadwal_Studio',
+    meeting: 'Jadwal_Meeting',
+    product: 'Product_Knowledge',
+    loan: 'Peminjaman_Produk'
+};
+
+function escHtml(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function buildWaUrl(phone, text) {
+    const base = 'https:/' + '/wa.me/';
+    return base + encodeURIComponent(String(phone || '').replace(/[^0-9]/g, '')) + '?text=' + encodeURIComponent(text || '');
+}
+
+function getSavedPortalEmail() {
+    try { return localStorage.getItem('jc_portal_email') || ''; } catch (e) { return ''; }
+}
+
+function setSavedPortalEmail(email) {
+    try {
+        if (email) localStorage.setItem('jc_portal_email', email);
+        else localStorage.removeItem('jc_portal_email');
+    } catch (e) {}
+}
+
+const DEFAULT_USER_PASSWORD = '12345678';
+const localPasswords = {};
+let isAuthenticatedSession = false;
+
+function isValidNewPassword(pwd) {
+    return /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9]{8}$/.test(String(pwd || ''));
+}
+
+function runGas(fnName, args, onSuccess, onFailure) {
+    if (!IS_GAS_ENV || !window.JC_CLOUD_ADAPTER) return false;
+    const callArgs = Array.isArray(args) ? args.slice() : [];
+    window.JC_CLOUD_ADAPTER.invoke(fnName, callArgs, res => {
+        if (res && res.success === false && res.message && fnName !== 'authenticateUser' && fnName !== 'changeUserPassword') {
+            showToast(res.message, 'error');
+        }
+        if (onSuccess) onSuccess(res);
+    }, err => {
+        console.error('Supabase Error [' + fnName + ']:', err);
+        showToast('Gagal sinkronisasi real-time: ' + (err && err.message ? err.message : err), 'error');
+        if (onFailure) onFailure(err);
+    });
+    return true;
+}
+
+function updateGasStatusBadge(state) {
+    const dot = document.getElementById('gas-status-dot');
+    const text = document.getElementById('gas-status-text');
+    const icon = document.getElementById('gas-sync-icon');
+    if (!dot || !text || !icon) return;
+    if (state === 'syncing') {
+        dot.className = 'w-2 h-2 rounded-full bg-brand-500 animate-pulse';
+        text.textContent = 'Menyinkronkan...';
+        icon.classList.add('fa-spin');
+    } else if (state === 'live') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+        text.textContent = 'Realtime Live';
+        icon.classList.remove('fa-spin');
+    } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        text.textContent = 'Offline / Reconnect';
+        icon.classList.remove('fa-spin');
+    }
+}
+
+// --- REAL-TIME WEBSOCKET PATCHER (< 1 DETIK, RENDER SELEKTIF PER MODUL) ---
+const pendingRealtimeTargets = new Set();
+let activePortalTab = 'dashboard';
+let isInitialDataLoaded = false;
+
+window.jcOnRealtimeStatus = function(status) {
+    if (status === 'SUBSCRIBED') updateGasStatusBadge('live');
+    else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') updateGasStatusBadge('local');
+};
+
+window.jcApplyRealtimeChange = function(targetName, eventType, keyField, mappedNew, oldKeyVal) {
+    pendingRealtimeTargets.add(targetName);
+    const targetMap = {
+        registeredUsers: () => registeredUsers,
+        designOrders: () => designOrders,
+        studioBookings: () => studioBookings,
+        meetingBookings: () => meetingBookings,
+        announcements: () => announcements,
+        jobVacancies: () => jobVacancies,
+        products: () => products,
+        productLoans: () => productLoans
+    };
+    const arr = targetMap[targetName] ? targetMap[targetName]() : null;
+    if (!arr) return;
+
+    const matchKey = mappedNew ? String(mappedNew[keyField] || '').trim() : oldKeyVal;
+    const idx = arr.findIndex(item => String(item[keyField] || '').trim().toLowerCase() === matchKey.toLowerCase());
+    const prevItem = idx !== -1 ? { ...arr[idx] } : null;
+
+    if (eventType === 'DELETE') {
+        if (idx !== -1) arr.splice(idx, 1);
+    } else if (mappedNew) {
+        if (idx !== -1) arr[idx] = mappedNew;
+        else arr.unshift(mappedNew);
+    }
+
+    // Sinkronkan profil user sendiri jika role/WA diubah Webmaster secara real-time
+    if (targetName === 'registeredUsers' && mappedNew && isAuthenticatedSession && currentUser &&
+        mappedNew.email.toLowerCase() === currentUser.email.toLowerCase()) {
+        currentUser = { ...mappedNew };
+        applyRolePermissions();
+    }
+
+    // Notifikasi Real-Time lintas user (tanpa refresh!)
+    if (isAuthenticatedSession && currentUser && mappedNew) {
+        const meEmail = (currentUser.email || '').toLowerCase();
+        if (targetName === 'productLoans') {
+            if (eventType === 'INSERT' && ROLE_PERMISSIONS[currentUser.role]?.canAccLoanLeader && mappedNew.leaderAcc === 'Menunggu') {
+                showToast(`Pengajuan pinjam baru menunggu ACC: ${mappedNew.productName} (${mappedNew.borrower})`, 'info');
+            } else if (eventType === 'UPDATE' && prevItem) {
+                if (prevItem.status !== mappedNew.status && mappedNew.creatorEmail === meEmail) {
+                    showToast(`Status peminjaman "${mappedNew.productName}" berubah menjadi: ${mappedNew.status}`, 'success');
+                } else if (prevItem.leaderAcc !== mappedNew.leaderAcc && currentUser.role === 'ADMIN_GUDANG' && mappedNew.leaderAcc === 'Ya') {
+                    showToast(`Peminjaman "${mappedNew.productName}" di-ACC Pimpinan — siap disiapkan!`, 'info');
+                }
+            }
+        } else if (targetName === 'designOrders' && eventType === 'INSERT' && mappedNew.isUrgent && currentUser.role === 'DESIGNER') {
+            showToast(`Order URGENT baru masuk: ${mappedNew.produk}`, 'error');
+            if (deviceNotifEnabled) {
+                triggerDesignerDeviceAlert('Order URGENT Baru!', mappedNew.produk, true);
+            }
+        }
+    }
+};
+
+window.jcOnRealtimeRefresh = function() {
+    const changed = Array.from(pendingRealtimeTargets);
+    pendingRealtimeTargets.clear();
+    if (changed.length === 0) {
+        renderAll();
+        return;
+    }
+    if (changed.includes('announcements')) renderAnnouncements();
+    if (changed.includes('jobVacancies')) renderJobVacancies();
+    if (changed.includes('productLoans')) {
+        renderDashboardLoanApprovals();
+        renderProductLoansTable();
+    }
+    if (changed.includes('designOrders')) {
+        populateDesignYearFilter();
+        populateDesignerEvalFilters(true);
+        if (activePortalTab === 'design') {
+            if (activeDesignSubTab === 'eval') renderDesignerEvaluation();
+            else renderDesignTable();
+        }
+    }
+    if (changed.includes('studioBookings') && activePortalTab === 'studio') renderStudioTable();
+    if (changed.includes('meetingBookings') && activePortalTab === 'meeting') renderMeetingTable();
+    if (changed.includes('products') && activePortalTab === 'knowledge') renderProductGrid();
+    if (changed.includes('registeredUsers') && activePortalTab === 'webmaster') renderWebmasterUsers();
+    if (activePortalTab === 'webmaster') {
+        populateWebmasterHistoryYears(true);
+        renderWebmasterHistory();
+    }
+    updateDashboardStats();
+};
+
+function syncFromGoogleSheets(isManual = false) {
+    if (!IS_GAS_ENV) {
+        updateGasStatusBadge('local');
+        if (isManual) showToast('Adapter Supabase belum terhubung.', 'info');
+        return;
+    }
+    updateGasStatusBadge('syncing');
+    const savedEmail = getSavedPortalEmail();
+    runGas('getInitialPortalData', [savedEmail], res => {
+        if (!res || !res.success) {
+            updateGasStatusBadge('local');
+            return;
+        }
+        if (Array.isArray(res.registeredUsers) && res.registeredUsers.length > 0) {
+            registeredUsers = res.registeredUsers;
+        }
+
+        // Auto-pulihkan sesi login Supabase yang masih aktif (tidak perlu login ulang saat reload!)
+        if (!isAuthenticatedSession && res.hasActiveSession && res.user) {
+            currentUser = { ...res.user };
+            isAuthenticatedSession = true;
+            setSavedPortalEmail(currentUser.email);
+            document.getElementById('login-screen').classList.add('hidden');
+        } else if (isAuthenticatedSession && currentUser && currentUser.email) {
+            const refreshedMe = registeredUsers.find(u => u.email.toLowerCase() === currentUser.email.toLowerCase());
+            if (refreshedMe) currentUser = { ...refreshedMe };
+        } else {
+            const emailEl = document.getElementById('login-email');
+            if (emailEl && !emailEl.value && savedEmail) {
+                emailEl.value = savedEmail;
+            }
+        }
+
+        designOrders = Array.isArray(res.designOrders) ? res.designOrders : [];
+        studioBookings = Array.isArray(res.studioBookings) ? res.studioBookings : [];
+        meetingBookings = Array.isArray(res.meetingBookings) ? res.meetingBookings : [];
+        announcements = Array.isArray(res.announcements) ? res.announcements : [];
+        jobVacancies = Array.isArray(res.jobVacancies) ? res.jobVacancies : [];
+        products = Array.isArray(res.products) ? res.products : [];
+        productLoans = Array.isArray(res.productLoans) ? res.productLoans : [];
+
+        populateDesignYearFilter();
+        populateDesignerEvalFilters(true);
+        populateWebmasterHistoryYears(true);
+        isInitialDataLoaded = true;
+        applyRolePermissions();
+        renderAll();
+        updateGasStatusBadge('live');
+        if (isManual) {
+            showToast(`Tersinkron real-time (${designOrders.length} order, ${productLoans.length} peminjaman).`, 'success');
+        }
+    }, () => {
+        updateGasStatusBadge('local');
+    });
+}
+
+let currentUser = { email: '', name: 'Memuat...', role: 'GUEST', wa: '', isDefaultPassword: false };
+let onlyUrgentFilter = false;
+let deviceNotifEnabled = false;
+let pendingDeleteTarget = null;
+
+// --- 3. DATA MODUL (DIISI REAL-TIME DARI SUPABASE) ---
+let announcements = [];
+let jobVacancies = [];
+let studioBookings = [];
+let meetingBookings = [];
+
+const designersList = [
+    'Belum Ditugaskan',
+    'Fauzie',
+    'Putra',
+    'Juan',
+    'Riko'
+];
+
+function getDesignerOptionsForOrder(currentPic) {
+    const set = new Set(designersList);
+    registeredUsers.forEach(u => {
+        if (u.role === 'DESIGNER' && u.name) set.add(u.name);
+    });
+    if (currentPic && currentPic.trim()) set.add(currentPic.trim());
+    return Array.from(set);
+}
+
+function lookupDesignerWa(picName) {
+    if (!picName) return '';
+    if (TEAM_WHATSAPP_DIRECTORY[picName]) return TEAM_WHATSAPP_DIRECTORY[picName];
+    const found = registeredUsers.find(u => u.name && u.name.toLowerCase() === picName.toLowerCase());
+    return found ? (found.wa || '') : '';
+}
+
+let designOrders = [];
+let products = [];
+let productLoans = [];
+
+// --- 4. INITIALIZATION ---
+document.addEventListener('DOMContentLoaded', () => {
+    const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+    document.getElementById('current-date-display').textContent = todayObj.toLocaleDateString('id-ID', options);
+    
+    document.getElementById('order-deadline').value = tomorrowStr;
+    document.getElementById('studio-date').value = todayStr;
+    document.getElementById('meeting-date').value = todayStr;
+
+    populateDesignYearFilter();
+    populateDesignerEvalFilters(true);
+    populateWebmasterHistoryYears();
+    applyRolePermissions();
+    renderAll();
+
+    if (IS_GAS_ENV) {
+        syncFromGoogleSheets(false);
+    } else {
+        updateGasStatusBadge('local');
+        registeredUsers.forEach(u => {
+            if (u.role !== 'GUEST' && u.isDefaultPassword === undefined) {
+                u.isDefaultPassword = true;
+            }
+        });
+    }
+
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+    initPwaInstallSupport();
+});
+
+// --- PWA INSTALL HANDLER (ANDROID CHROME & IPHONE SAFARI) ---
+let deferredPwaPrompt = null;
+let isIosBrowser = false;
+
+function isRunningStandalonePwa() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function setPwaInstallButtonsVisible(visible, labelText) {
+    const topBtn = document.getElementById('btn-install-pwa');
+    const topLbl = document.getElementById('install-pwa-label');
+    const sideBtn = document.getElementById('btn-sidebar-install-pwa');
+    if (topBtn) topBtn.classList.toggle('hidden', !visible);
+    if (sideBtn) sideBtn.classList.toggle('hidden', !visible);
+    if (topLbl && labelText) topLbl.textContent = labelText;
+}
+
+function initPwaInstallSupport() {
+    if (isRunningStandalonePwa()) {
+        setPwaInstallButtonsVisible(false);
+        return;
+    }
+    const ua = navigator.userAgent || '';
+    isIosBrowser = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (isIosBrowser) {
+        setPwaInstallButtonsVisible(true, 'Install iPhone');
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPwaPrompt = e;
+        setPwaInstallButtonsVisible(true, 'Install App');
+    });
+    window.addEventListener('appinstalled', () => {
+        deferredPwaPrompt = null;
+        setPwaInstallButtonsVisible(false);
+        showToast('JC PORTAL berhasil di-install ke perangkat Anda!', 'success');
+    });
+}
+
+async function triggerPwaInstall() {
+    if (deferredPwaPrompt) {
+        deferredPwaPrompt.prompt();
+        const choice = await deferredPwaPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+            setPwaInstallButtonsVisible(false);
+        }
+        deferredPwaPrompt = null;
+        return;
+    }
+    if (isIosBrowser) {
+        toggleModal('modal-ios-install');
+        return;
+    }
+    showToast('Buka menu browser (⋮) lalu pilih "Install app" / "Add to Home screen".', 'info');
+}
+
+function renderAll() {
+    renderAnnouncements();
+    renderJobVacancies();
+    renderDashboardLoanApprovals();
+    renderDesignTable();
+    renderDesignerEvaluation();
+    renderStudioTable();
+    renderMeetingTable();
+    renderProductGrid();
+    renderProductLoansTable();
+    renderWebmasterUsers();
+    renderWebmasterHistory();
+    updateDashboardStats();
+}
+
+// --- 5. SISTEM LOGIN, ROLE PERMISSIONS & HAK HAPUS ---
+function canDeleteRecord(creatorEmail) {
+    if (!currentUser) return false;
+    if (currentUser.role === 'WEBMASTER') return true;
+    if (currentUser.role === 'GUEST') return false;
+    return creatorEmail && creatorEmail.toLowerCase() === currentUser.email.toLowerCase();
+}
+
+function canEditOwnedRecord(creatorEmail, hasModulePermission = true) {
+    if (!currentUser || !hasModulePermission) return false;
+    if (currentUser.role === 'WEBMASTER') return true;
+    if (currentUser.role === 'GUEST') return false;
+    return creatorEmail && creatorEmail.toLowerCase() === currentUser.email.toLowerCase();
+}
+
+function togglePasswordVisibility(inputId, iconId) {
+    const inp = document.getElementById(inputId);
+    const ico = document.getElementById(iconId);
+    if (!inp) return;
+    if (inp.type === 'password') {
+        inp.type = 'text';
+        if (ico) ico.className = 'fa-regular fa-eye-slash';
+    } else {
+        inp.type = 'password';
+        if (ico) ico.className = 'fa-regular fa-eye';
+    }
+}
+
+function showLoginError(msg) {
+    const box = document.getElementById('login-error-alert');
+    const span = document.getElementById('login-error-msg');
+    if (box && span) {
+        span.textContent = msg;
+        box.classList.remove('hidden');
+    }
+    showToast(msg, 'error');
+}
+
+function hideLoginError() {
+    const box = document.getElementById('login-error-alert');
+    if (box) box.classList.add('hidden');
+}
+
+function setLoginSubmitting(isBusy) {
+    const btn = document.getElementById('btn-login-submit');
+    const txt = document.getElementById('btn-login-submit-text');
+    if (!btn || !txt) return;
+    btn.disabled = isBusy;
+    btn.classList.toggle('opacity-70', isBusy);
+    txt.textContent = isBusy ? 'Memverifikasi akun...' : 'Masuk ke JC PORTAL';
+}
+
+function handleManualLogin(e) {
+    e.preventDefault();
+    hideLoginError();
+    const emailInput = document.getElementById('login-email').value.trim().toLowerCase();
+    const passwordInput = document.getElementById('login-password').value;
+
+    if (!emailInput) {
+        showLoginError('Masukkan email akun terdaftar.');
+        return;
+    }
+
+    if (IS_GAS_ENV) {
+        setLoginSubmitting(true);
+        runGas('authenticateUser', [emailInput, passwordInput], res => {
+            setLoginSubmitting(false);
+            if (!res || !res.success || !res.user) {
+                showLoginError((res && res.message) ? res.message : 'Login gagal. Periksa email dan password Anda.');
+                return;
+            }
+            currentUser = { ...res.user };
+            document.getElementById('login-password').value = '';
+            completeLogin(true);
+            syncFromGoogleSheets(false);
+        }, () => {
+            setLoginSubmitting(false);
+            showLoginError('Terjadi kendala koneksi ke server. Coba lagi.');
+        });
+        return;
+    }
+
+    // Mode Offline / Fallback Lokal
+    const foundUser = registeredUsers.find(u => u.email.toLowerCase() === emailInput);
+    if (!foundUser) {
+        showLoginError('Email tidak terdaftar di whitelist kantor. Hubungi Webmaster.');
+        return;
+    }
+    if (foundUser.role !== 'GUEST') {
+        const expectedPw = localPasswords[emailInput] || DEFAULT_USER_PASSWORD;
+        if (!passwordInput) {
+            showLoginError('Password wajib diisi untuk akun non-Guest (default: 12345678).');
+            return;
+        }
+        if (passwordInput !== expectedPw) {
+            showLoginError('Password salah. Periksa kembali password Anda (default awal: 12345678).');
+            return;
+        }
+        foundUser.isDefaultPassword = (expectedPw === DEFAULT_USER_PASSWORD);
+    } else {
+        foundUser.isDefaultPassword = false;
+    }
+    currentUser = { ...foundUser };
+    document.getElementById('login-password').value = '';
+    completeLogin(true);
+}
+
+function loginAsGuestDirect() {
+    hideLoginError();
+    const guestUser = registeredUsers.find(u => u.role === 'GUEST') || {
+        email: 'guest@kantor.id',
+        name: 'Guest (Tamu)',
+        role: 'GUEST',
+        wa: '',
+        isDefaultPassword: false
+    };
+    currentUser = { ...guestUser, isDefaultPassword: false };
+    completeLogin(false);
+}
+
+function loginAsRole(roleKey) {
+    if (IS_GAS_ENV && roleKey !== 'GUEST') {
+        showToast('Silakan masuk menggunakan email dan password Anda.', 'info');
+        return;
+    }
+    const foundUser = registeredUsers.find(u => u.role === roleKey);
+    if (foundUser) {
+        const emailLower = foundUser.email.toLowerCase();
+        const expectedPw = localPasswords[emailLower] || DEFAULT_USER_PASSWORD;
+        currentUser = {
+            ...foundUser,
+            isDefaultPassword: foundUser.role !== 'GUEST' && expectedPw === DEFAULT_USER_PASSWORD
+        };
+        completeLogin(true);
+    }
+}
+
+function completeLogin(shouldPromptDefaultPw = true) {
+    isAuthenticatedSession = true;
+    if (currentUser.role !== 'GUEST') {
+        setSavedPortalEmail(currentUser.email);
+    }
+    document.getElementById('login-screen').classList.add('hidden');
+    applyRolePermissions();
+    switchTab('dashboard');
+    renderAll();
+    showToast(`Login sebagai ${currentUser.name} (${ROLE_PERMISSIONS[currentUser.role].label})`, 'success');
+
+    if (shouldPromptDefaultPw && currentUser.role !== 'GUEST' && currentUser.isDefaultPassword) {
+        setTimeout(() => openChangePasswordModal(true), 250);
+    }
+}
+
+function openLoginScreen() {
+    hideLoginError();
+    isAuthenticatedSession = false;
+    if (window.JC_CLOUD_ADAPTER && typeof window.JC_CLOUD_ADAPTER.signOut === 'function') {
+        window.JC_CLOUD_ADAPTER.signOut();
+    }
+    const pwInput = document.getElementById('login-password');
+    if (pwInput) pwInput.value = '';
+    const modalPw = document.getElementById('modal-change-password');
+    if (modalPw && !modalPw.classList.contains('hidden')) {
+        toggleModal('modal-change-password');
+    }
+    document.getElementById('login-screen').classList.remove('hidden');
+}
+
+function openChangePasswordModal(isReminderMode = false) {
+    if (!currentUser || currentUser.role === 'GUEST') return;
+    const form = document.getElementById('form-change-password');
+    if (form) form.reset();
+    const errBox = document.getElementById('pw-error-alert');
+    if (errBox) errBox.classList.add('hidden');
+    const hint = document.getElementById('pw-rule-hint');
+    if (hint) {
+        hint.className = 'text-[11px] text-slate-500 mt-1';
+        hint.textContent = 'Syarat: tepat 8 karakter, wajib mengandung huruf (A-Z) dan angka (0-9), tanpa spasi/simbol.';
+    }
+
+    const warnBox = document.getElementById('pw-default-warning-box');
+    const titleEl = document.getElementById('pw-modal-title');
+    const laterBtn = document.getElementById('btn-pw-later');
+    const showWarning = Boolean(isReminderMode || currentUser.isDefaultPassword);
+    if (warnBox) warnBox.classList.toggle('hidden', !showWarning);
+    if (titleEl) titleEl.textContent = showWarning ? 'Segera Ganti Default Password' : 'Ganti Password Akun';
+    if (laterBtn) laterBtn.textContent = showWarning ? 'Ingatkan Nanti' : 'Batal';
+
+    const modal = document.getElementById('modal-change-password');
+    if (modal && modal.classList.contains('hidden')) {
+        toggleModal('modal-change-password');
+    }
+}
+
+function validateNewPasswordLive() {
+    const val = document.getElementById('pw-new').value;
+    const hint = document.getElementById('pw-rule-hint');
+    if (!hint) return;
+    if (!val) {
+        hint.className = 'text-[11px] text-slate-500 mt-1';
+        hint.textContent = 'Syarat: tepat 8 karakter, wajib mengandung huruf (A-Z) dan angka (0-9), tanpa spasi/simbol.';
+        return;
+    }
+    if (val === DEFAULT_USER_PASSWORD) {
+        hint.className = 'text-[11px] font-semibold text-rose-600 mt-1';
+        hint.textContent = 'Password baru tidak boleh sama dengan default (12345678).';
+        return;
+    }
+    if (isValidNewPassword(val)) {
+        hint.className = 'text-[11px] font-semibold text-emerald-600 mt-1';
+        hint.textContent = '✓ Format valid (8 karakter kombinasi huruf & angka).';
+    } else {
+        hint.className = 'text-[11px] font-semibold text-amber-600 mt-1';
+        hint.textContent = `Belum sesuai (${val.length}/8 karakter) — wajib tepat 8 karakter gabungan huruf & angka.`;
+    }
+}
+
+function handleChangePassword(e) {
+    e.preventDefault();
+    if (!currentUser || currentUser.role === 'GUEST') return;
+
+    const curPw = document.getElementById('pw-current').value;
+    const newPw = document.getElementById('pw-new').value;
+    const confPw = document.getElementById('pw-confirm').value;
+    const errBox = document.getElementById('pw-error-alert');
+    const showPwErr = (msg) => {
+        if (errBox) {
+            errBox.textContent = msg;
+            errBox.classList.remove('hidden');
+        }
+    };
+    if (errBox) errBox.classList.add('hidden');
+
+    if (!curPw) {
+        showPwErr('Password saat ini wajib diisi.');
+        return;
+    }
+    if (!isValidNewPassword(newPw)) {
+        showPwErr('Password baru harus tepat 8 karakter kombinasi huruf dan angka (tanpa spasi/simbol).');
+        return;
+    }
+    if (newPw === DEFAULT_USER_PASSWORD) {
+        showPwErr('Password baru tidak boleh sama dengan password default (12345678).');
+        return;
+    }
+    if (newPw !== confPw) {
+        showPwErr('Konfirmasi password baru tidak cocok.');
+        return;
+    }
+
+    const saveBtn = document.getElementById('btn-pw-save');
+    const onUpdated = () => {
+        currentUser.isDefaultPassword = false;
+        const reg = registeredUsers.find(u => u.email.toLowerCase() === currentUser.email.toLowerCase());
+        if (reg) reg.isDefaultPassword = false;
+        applyRolePermissions();
+        renderWebmasterUsers();
+        toggleModal('modal-change-password');
+        showToast('Password baru berhasil disimpan! Notifikasi default password telah dinonaktifkan.', 'success');
+    };
+
+    if (IS_GAS_ENV) {
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Menyimpan...'; }
+        runGas('changeUserPassword', [currentUser.email, curPw, newPw], res => {
+            if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Simpan Password Baru'; }
+            if (!res || !res.success) {
+                showPwErr((res && res.message) ? res.message : 'Gagal memperbarui password.');
+                return;
+            }
+            onUpdated();
+        }, () => {
+            if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Simpan Password Baru'; }
+            showPwErr('Gagal menghubungi server Supabase.');
+        });
+        return;
+    }
+
+    // Mode Offline / Fallback Lokal
+    const emailLower = currentUser.email.toLowerCase();
+    const expectedPw = localPasswords[emailLower] || DEFAULT_USER_PASSWORD;
+    if (curPw !== expectedPw) {
+        showPwErr('Password saat ini tidak sesuai.');
+        return;
+    }
+    localPasswords[emailLower] = newPw;
+    onUpdated();
+}
+
+function applyRolePermissions() {
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+    const isGuest = currentUser.role === 'GUEST';
+    const isAdminGudang = currentUser.role === 'ADMIN_GUDANG';
+    const initials = currentUser.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+
+    document.getElementById('sidebar-avatar').textContent = initials;
+    document.getElementById('sidebar-user-name').textContent = currentUser.name;
+    document.getElementById('sidebar-user-role').textContent = perms.label;
+    document.getElementById('header-role-text').textContent = perms.label;
+    document.getElementById('form-creator-preview').textContent = `${currentUser.name} (${currentUser.email})`;
+
+    // Sembunyikan menu modul lain & tombol notif perangkat untuk Guest dan Admin Gudang
+    ['nav-design', 'nav-studio', 'nav-meeting', 'nav-knowledge', 'btn-device-notif'].forEach(elId => {
+        const el = document.getElementById(elId);
+        if (el) el.classList.toggle('hidden', isGuest || isAdminGudang);
+    });
+    // Menu Peminjaman Produk & Ganti Password tetap tampil untuk Admin Gudang, hanya disembunyikan pada mode Guest
+    ['nav-loan', 'btn-sidebar-change-pw'].forEach(elId => {
+        const el = document.getElementById(elId);
+        if (el) el.classList.toggle('hidden', isGuest);
+    });
+
+    // Banner pengingat ganti default password
+    const defaultPwBanner = document.getElementById('default-password-banner');
+    if (defaultPwBanner) {
+        defaultPwBanner.classList.toggle('hidden', isGuest || !currentUser.isDefaultPassword);
+    }
+
+    // Tampilkan/sembunyikan menu Webmaster
+    document.getElementById('nav-webmaster-wrapper').classList.toggle('hidden', !perms.canManageUsers);
+
+    // Kontrol tombol aksi per modul
+    document.getElementById('btn-new-announcement').classList.toggle('hidden', !perms.canCreateAnnouncement);
+    document.getElementById('btn-new-job').classList.toggle('hidden', !perms.canCreateJob);
+    document.getElementById('btn-booking-studio').classList.toggle('hidden', !perms.canBookStudio);
+    document.getElementById('btn-booking-meeting').classList.toggle('hidden', !perms.canBookMeeting);
+    document.getElementById('btn-new-product').classList.toggle('hidden', !perms.canCreatePK);
+    const btnNewLoan = document.getElementById('btn-new-loan');
+    if (btnNewLoan) btnNewLoan.classList.toggle('hidden', !perms.canRequestLoan);
+    const hideOrderForm = !perms.canCreateOrder || currentUser.role === 'DESIGNER';
+    document.getElementById('design-order-form-card').classList.toggle('hidden', hideOrderForm);
+
+    const subtabEvalBtn = document.getElementById('subtab-btn-eval');
+    if (subtabEvalBtn) subtabEvalBtn.classList.toggle('hidden', !perms.canViewDesignerEval);
+    if (!perms.canViewDesignerEval) {
+        switchDesignSubTab('queue');
+    } else {
+        switchDesignSubTab(activeDesignSubTab || 'queue');
+    }
+
+    // Mode khusus Guest & Admin Gudang pada Dashboard Utama
+    const quickCards = document.getElementById('dashboard-quick-cards');
+    const annSubtitle = document.getElementById('announcement-subtitle');
+    if (quickCards) {
+        quickCards.classList.toggle('hidden', isGuest);
+        ['quick-card-design', 'quick-card-studio', 'quick-card-meeting', 'quick-card-knowledge'].forEach(cardId => {
+            const cardEl = document.getElementById(cardId);
+            if (cardEl) cardEl.classList.toggle('hidden', isGuest || isAdminGudang);
+        });
+        const loanCardEl = document.getElementById('quick-card-loan');
+        if (loanCardEl) loanCardEl.classList.toggle('hidden', isGuest);
+        const loanBadgeEl = document.getElementById('quick-card-loan-badge');
+        if (loanBadgeEl) loanBadgeEl.textContent = isAdminGudang ? 'Modul Khusus Gudang' : 'Sub Menu 05';
+
+        if (isAdminGudang) {
+            quickCards.className = 'grid grid-cols-1 sm:max-w-md gap-4';
+        } else if (!isGuest) {
+            quickCards.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4';
+        }
+    }
+    if (annSubtitle) {
+        annSubtitle.textContent = isGuest
+            ? 'Pengumuman resmi dari HRD untuk seluruh karyawan & tamu'
+            : 'Informasi resmi operasional, promo & kebijakan internal';
+    }
+
+    // Jika Admin Gudang sedang berada di tab yang dibatasi, kembalikan ke Dashboard
+    if (isAdminGudang) {
+        const restrictedViews = ['view-design', 'view-studio', 'view-meeting', 'view-knowledge', 'view-webmaster'];
+        const isOnRestricted = restrictedViews.some(vId => {
+            const el = document.getElementById(vId);
+            return el && !el.classList.contains('hidden');
+        });
+        if (isOnRestricted) switchTab('dashboard');
+    }
+
+    // Update banner info di Job Tracker
+    document.getElementById('design-role-banner-title').textContent = `Mode Akses: ${perms.label} (${currentUser.name})`;
+    document.getElementById('design-role-banner-desc').textContent = perms.summary + (currentUser.role === 'WEBMASTER' ? ' • Dapat menghapus item mana pun.' : ' • Dapat menghapus item yang Anda buat sendiri.');
+}
+
+// --- 6. NOTIFIKASI PERANGKAT TIM DESAIN (DESKTOP & MOBILE) ---
+function requestDeviceNotificationPermission() {
+    if (!('Notification' in window)) {
+        deviceNotifEnabled = !deviceNotifEnabled;
+        updateNotifButtonState();
+        showToast(deviceNotifEnabled ? 'Notifikasi suara portal diaktifkan!' : 'Notifikasi portal dimatikan.', 'info');
+        return;
+    }
+    if (Notification.permission === 'granted') {
+        deviceNotifEnabled = !deviceNotifEnabled;
+        updateNotifButtonState();
+        showToast(deviceNotifEnabled ? 'Notifikasi perangkat aktif!' : 'Notifikasi perangkat dijeda.', 'info');
+    } else if (Notification.permission !== 'denied') {
+        Notification.requestPermission().then(permission => {
+            deviceNotifEnabled = (permission === 'granted');
+            updateNotifButtonState();
+            showToast(deviceNotifEnabled ? 'Izin notifikasi perangkat berhasil diaktifkan!' : 'Izin notifikasi ditolak browser.', deviceNotifEnabled ? 'success' : 'error');
+        });
+    } else {
+        deviceNotifEnabled = !deviceNotifEnabled;
+        updateNotifButtonState();
+        showToast('Notifikasi suara dalam aplikasi diaktifkan.', 'info');
+    }
+}
+
+function updateNotifButtonState() {
+    const btn = document.getElementById('btn-device-notif');
+    const txt = document.getElementById('notif-status-text');
+    const bell = document.getElementById('notif-bell-icon');
+    if (deviceNotifEnabled) {
+        btn.className = 'inline-flex items-center justify-center gap-1.5 bg-amber-500 text-white w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-full text-xs font-bold shadow-sm transition-colors';
+        if (bell) bell.className = 'fa-solid fa-bell text-white';
+        txt.textContent = 'Notif Aktif';
+    } else {
+        btn.className = 'inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-700 border border-slate-200 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-full text-xs font-semibold transition-colors';
+        if (bell) bell.className = 'fa-solid fa-bell text-amber-500';
+        txt.textContent = 'Notif Perangkat';
+    }
+}
+
+let toneLoadPromise = null;
+function ensureToneLoaded() {
+    if (typeof Tone !== 'undefined') return Promise.resolve(true);
+    if (toneLoadPromise) return toneLoadPromise;
+    toneLoadPromise = new Promise(resolve => {
+        const s = document.createElement('script');
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js';
+        s.async = true;
+        s.onload = () => resolve(true);
+        s.onerror = () => resolve(false);
+        document.head.appendChild(s);
+    });
+    return toneLoadPromise;
+}
+
+function triggerDesignerDeviceAlert(title, body, isUrgent = false) {
+    ensureToneLoaded().then(ok => {
+        if (!ok || typeof Tone === 'undefined') return;
+        try {
+            const synth = new Tone.Synth().toDestination();
+            if (isUrgent) {
+                synth.triggerAttackRelease('A5', '16n');
+                setTimeout(() => synth.triggerAttackRelease('C6', '16n'), 150);
+                setTimeout(() => synth.triggerAttackRelease('E6', '8n'), 300);
+            } else {
+                synth.triggerAttackRelease('G5', '8n');
+            }
+        } catch (e) {}
+    });
+
+    if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, { body });
+    }
+}
+
+// --- 7. NAVIGATION & MODAL HELPERS ---
+function switchTab(tabName) {
+    if (currentUser.role === 'GUEST' && tabName !== 'dashboard') {
+        showToast('Mode Guest hanya memiliki akses ke Papan Pengumuman & Info Lowongan Kerja.', 'info');
+        tabName = 'dashboard';
+    }
+    if (currentUser.role === 'ADMIN_GUDANG' && tabName !== 'dashboard' && tabName !== 'loan') {
+        showToast('Akses Admin Gudang hanya mencakup Dashboard Utama (Pengumuman & Loker) dan Peminjaman Produk.', 'info');
+        tabName = 'dashboard';
+    }
+    if (tabName === 'webmaster' && currentUser.role !== 'WEBMASTER') {
+        showToast('Akses ditolak: Hanya Webmaster yang dapat membuka halaman ini.', 'error');
+        return;
+    }
+
+    const tabs = ['dashboard', 'design', 'studio', 'meeting', 'knowledge', 'loan', 'webmaster'];
+    tabs.forEach(t => {
+        const viewEl = document.getElementById(`view-${t}`);
+        const navEl = document.getElementById(`nav-${t}`);
+        if (viewEl) viewEl.classList.add('hidden');
+        if (navEl) {
+            navEl.classList.remove('bg-brand-600', 'bg-rose-600', 'text-white', 'shadow-md', 'shadow-brand-600/20');
+            navEl.classList.add(t === 'webmaster' ? 'text-rose-300' : 'text-slate-300');
+        }
+    });
+
+    activePortalTab = tabName;
+    document.getElementById(`view-${tabName}`).classList.remove('hidden');
+    if (tabName === 'design') {
+        if (activeDesignSubTab === 'eval') renderDesignerEvaluation();
+        else renderDesignTable();
+    } else if (tabName === 'studio') renderStudioTable();
+    else if (tabName === 'meeting') renderMeetingTable();
+    else if (tabName === 'knowledge') renderProductGrid();
+    else if (tabName === 'loan') renderProductLoansTable();
+    else if (tabName === 'webmaster') {
+        renderWebmasterUsers();
+        renderWebmasterHistory();
+    }
+    const activeNav = document.getElementById(`nav-${tabName}`);
+    if (activeNav) {
+        activeNav.classList.remove('text-slate-300', 'text-rose-300');
+        activeNav.classList.add(tabName === 'webmaster' ? 'bg-rose-600' : 'bg-brand-600', 'text-white', 'shadow-md');
+    }
+
+    const titles = {
+        dashboard: ['Dashboard Utama', 'Papan pengumuman kantor, info lowongan pekerjaan & akses cepat'],
+        design: ['Job Tracker V.2.0', 'Antrean desain marketplace, histori lintas periode, revisi & kontak WA'],
+        studio: ['Jadwal Studio Foto', 'Reservasi jadwal, keperluan sesi & peralatan studio kantor'],
+        meeting: ['Jadwal Ruang Meeting', 'Reservasi ruang rapat internal & koordinasi antar divisi'],
+        knowledge: ['Product Knowledge', 'Katalog spesifikasi produk & panduan jawaban chat pembeli'],
+        loan: ['Peminjaman Produk', 'Pengajuan pinjam barang gudang, ACC Kapten/Kepala Divisi & pelacakan pengembalian'],
+        webmaster: ['Dashboard Webmaster', 'Manajemen user, pengaturan role & pemantauan seluruh modul']
+    };
+    document.getElementById('page-title').textContent = titles[tabName][0];
+    document.getElementById('page-subtitle').textContent = titles[tabName][1];
+
+    if (window.innerWidth < 1024) {
+        const sidebar = document.getElementById('sidebar');
+        if (!sidebar.classList.contains('-translate-x-full')) {
+            toggleMobileSidebar();
+        }
+    }
+}
+
+let activeDesignSubTab = 'queue';
+
+function switchDesignSubTab(subTab) {
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+    const target = (subTab === 'eval' && perms.canViewDesignerEval) ? 'eval' : 'queue';
+    activeDesignSubTab = target;
+
+    const queueSec = document.getElementById('design-queue-section');
+    const evalSec = document.getElementById('designer-eval-section');
+    const btnQueue = document.getElementById('subtab-btn-queue');
+    const btnEval = document.getElementById('subtab-btn-eval');
+
+    if (queueSec) queueSec.classList.toggle('hidden', target !== 'queue');
+    if (evalSec) evalSec.classList.toggle('hidden', target !== 'eval');
+
+    if (btnQueue) {
+        btnQueue.className = target === 'queue'
+            ? 'flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all bg-slate-900 text-white shadow-sm'
+            : 'flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900 hover:bg-white/70';
+    }
+    if (btnEval) {
+        const isHidden = !perms.canViewDesignerEval;
+        btnEval.className = (isHidden ? 'hidden ' : '') + (target === 'eval'
+            ? 'flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all bg-purple-700 text-white shadow-sm'
+            : 'flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-purple-800 hover:bg-white/70');
+    }
+
+    if (target === 'eval') {
+        renderDesignerEvaluation();
+    }
+}
+
+function openUrgentOrders() {
+    onlyUrgentFilter = true;
+    updateUrgentFilterButtonUI();
+    switchTab('design');
+    switchDesignSubTab('queue');
+    renderDesignTable();
+}
+
+function toggleMobileSidebar() {
+    document.getElementById('sidebar').classList.toggle('-translate-x-full');
+    document.getElementById('sidebar-backdrop').classList.toggle('hidden');
+}
+
+let lastModalTriggerEl = null;
+
+function toggleModal(modalId) {
+    const modal = document.getElementById(modalId);
+    if (!modal) return;
+    if (modal.classList.contains('hidden')) {
+        lastModalTriggerEl = document.activeElement;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        const firstFocus = modal.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])');
+        if (firstFocus) setTimeout(() => firstFocus.focus(), 30);
+    } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (lastModalTriggerEl && typeof lastModalTriggerEl.focus === 'function') {
+            lastModalTriggerEl.focus();
+            lastModalTriggerEl = null;
+        }
+    }
+}
+
+document.addEventListener('keydown', (e) => {
+    const openModals = Array.from(document.querySelectorAll('[id^="modal-"][role="dialog"]:not(.hidden)'));
+    if (openModals.length === 0) return;
+    const topModal = openModals[openModals.length - 1];
+
+    if (e.key === 'Escape') {
+        toggleModal(topModal.id);
+        return;
+    }
+    if (e.key === 'Tab') {
+        const focusables = Array.from(topModal.querySelectorAll(
+            'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )).filter(el => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+        }
+    }
+});
+
+function updateDashboardStats() {
+    const isGuest = currentUser.role === 'GUEST';
+    const isAdminGudang = currentUser.role === 'ADMIN_GUDANG';
+    const pendingDesigns = designOrders.filter(o => o.status === 'Antrean' || o.status === 'Pending' || o.status === 'Revisi').length;
+    const urgentDesigns = designOrders.filter(o => o.isUrgent && o.status !== 'Selesai' && o.status !== 'Cancel').length;
+    const todayStudio = studioBookings.filter(b => b.date === todayStr && b.status !== 'Dibatalkan').length;
+    const todayMeeting = meetingBookings.filter(m => m.date === todayStr && m.status !== 'Dibatalkan').length;
+    const activeLoans = productLoans.filter(l => l.leaderAcc !== 'Cancel' && !(l.status === 'Selesai!' && l.warehouseAcc)).length;
+
+    document.getElementById('stat-design-pending').textContent = pendingDesigns;
+    document.getElementById('stat-studio-today').textContent = todayStudio;
+    document.getElementById('stat-meeting-today').textContent = todayMeeting;
+    document.getElementById('stat-products-total').textContent = products.length;
+    const statLoansEl = document.getElementById('stat-loans-active');
+    if (statLoansEl) statLoansEl.textContent = activeLoans;
+
+    document.getElementById('badge-design-count').textContent = pendingDesigns;
+    document.getElementById('badge-studio-count').textContent = todayStudio;
+    document.getElementById('badge-meeting-count').textContent = todayMeeting;
+    const badgeLoanEl = document.getElementById('badge-loan-count');
+    if (badgeLoanEl) badgeLoanEl.textContent = activeLoans;
+
+    const urgentBanner = document.getElementById('dashboard-urgent-alert');
+    document.getElementById('stat-design-urgent').textContent = urgentDesigns;
+    if (!isGuest && !isAdminGudang && urgentDesigns > 0) {
+        urgentBanner.classList.remove('hidden');
+    } else {
+        urgentBanner.classList.add('hidden');
+    }
+
+    // Webmaster stats
+    document.getElementById('wm-stat-users').textContent = registeredUsers.length;
+    document.getElementById('wm-stat-orders').textContent = designOrders.length;
+    document.getElementById('wm-stat-bookings').textContent = studioBookings.length + meetingBookings.length;
+    document.getElementById('wm-stat-info').textContent = announcements.length + jobVacancies.length + products.length + productLoans.length;
+}
+
+// --- 8. KONFIRMASI HAPUS ITEM UNIVERSAL ---
+function requestDeleteRecord(moduleType, id, labelText) {
+    pendingDeleteTarget = { moduleType, id: String(id) };
+    let displayLabel = labelText || '';
+    if (!displayLabel) {
+        if (moduleType === 'design') {
+            const o = designOrders.find(x => String(x.id) === String(id));
+            displayLabel = o ? `${o.id} - ${o.produk.split('\n')[0].slice(0, 60)}` : id;
+        } else if (moduleType === 'announcement') {
+            const a = announcements.find(x => String(x.id) === String(id));
+            displayLabel = a ? a.title : id;
+        } else if (moduleType === 'job') {
+            const j = jobVacancies.find(x => String(x.id) === String(id));
+            displayLabel = j ? j.title : id;
+        } else if (moduleType === 'studio') {
+            const s = studioBookings.find(x => String(x.id) === String(id));
+            displayLabel = s ? `Studio: ${s.keperluan}` : id;
+        } else if (moduleType === 'meeting') {
+            const m = meetingBookings.find(x => String(x.id) === String(id));
+            displayLabel = m ? `Meeting: ${m.agenda}` : id;
+        } else if (moduleType === 'product') {
+            const p = products.find(x => String(x.id) === String(id));
+            displayLabel = p ? p.name : id;
+        } else if (moduleType === 'loan') {
+            const l = productLoans.find(x => String(x.id) === String(id));
+            displayLabel = l ? `Peminjaman ${l.id} - ${l.productName.split('\n')[0].slice(0, 50)}` : id;
+        }
+    }
+    document.getElementById('delete-confirm-text').textContent = `Anda akan menghapus "${displayLabel}". Tindakan ini tidak dapat dibatalkan.`;
+    toggleModal('modal-confirm-delete');
+}
+
+function executeConfirmedDelete() {
+    if (!pendingDeleteTarget) return;
+    const { moduleType, id } = pendingDeleteTarget;
+
+    if (moduleType === 'announcement') {
+        announcements = announcements.filter(a => String(a.id) !== String(id));
+        renderAnnouncements();
+    } else if (moduleType === 'job') {
+        jobVacancies = jobVacancies.filter(j => String(j.id) !== String(id));
+        renderJobVacancies();
+    } else if (moduleType === 'design') {
+        designOrders = designOrders.filter(o => String(o.id) !== String(id));
+        renderDesignTable();
+        populateDesignerEvalFilters(false);
+        renderDesignerEvaluation();
+    } else if (moduleType === 'studio') {
+        studioBookings = studioBookings.filter(s => String(s.id) !== String(id));
+        renderStudioTable();
+    } else if (moduleType === 'meeting') {
+        meetingBookings = meetingBookings.filter(m => String(m.id) !== String(id));
+        renderMeetingTable();
+    } else if (moduleType === 'product') {
+        products = products.filter(p => String(p.id) !== String(id));
+        renderProductGrid();
+    } else if (moduleType === 'loan') {
+        productLoans = productLoans.filter(l => String(l.id) !== String(id));
+        renderProductLoansTable();
+        renderDashboardLoanApprovals();
+    }
+
+    if (IS_GAS_ENV && SHEET_BY_MODULE[moduleType]) {
+        runGas('deleteRecordFromSheet', [SHEET_BY_MODULE[moduleType], id], res => {
+            if (res && res.success === false) syncFromGoogleSheets(false);
+        });
+    }
+
+    updateDashboardStats();
+    renderWebmasterHistory();
+    toggleModal('modal-confirm-delete');
+    pendingDeleteTarget = null;
+    showToast('Item berhasil dihapus.', 'info');
+}
+
+// --- 9. DASHBOARD: PENGUMUMAN & LOWONGAN KERJA ---
+function renderAnnouncements() {
+    const container = document.getElementById('announcement-list');
+    const isGuest = currentUser.role === 'GUEST';
+    const visibleAnnouncements = isGuest
+        ? announcements.filter(a => a.creatorRole === 'HRD' || (a.creatorEmail || '').toLowerCase() === 'hrd@kantor.id')
+        : announcements;
+
+    if (visibleAnnouncements.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">${isGuest ? 'Belum ada pengumuman dari HRD saat ini.' : 'Belum ada pengumuman kantor.'}</p>`;
+        return;
+    }
+    container.innerHTML = visibleAnnouncements.map(item => {
+        const badgeColor = item.category.includes('Event') ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                           item.category.includes('Operasional') ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                           'bg-brand-50 text-brand-700 border-brand-200';
+        const canDel = canDeleteRecord(item.creatorEmail);
+        const canEdit = canEditOwnedRecord(item.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreateAnnouncement);
+
+        return `
+            <div class="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 hover:bg-white transition-colors">
+                <div class="flex items-start justify-between gap-2 mb-1.5">
+                    <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${badgeColor}">${escHtml(item.category)}</span>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] text-slate-500">${escHtml(item.time)}</span>
+                        ${canEdit ? `<button aria-label="Edit Pengumuman Milik Sendiri" onclick="openEditItemModal('announcement', '${escHtml(item.id)}')" title="Edit Pengumuman Milik Sendiri" class="jc-touch-btn text-slate-500 hover:text-brand-600 text-xs transition-colors"><i class="fa-solid fa-pen-to-square"></i></button>` : ''}
+                        ${canDel ? `<button aria-label="Hapus Pengumuman" onclick="requestDeleteRecord('announcement', '${escHtml(item.id)}')" title="Hapus Pengumuman" class="jc-touch-btn text-slate-500 hover:text-rose-600 text-xs transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                    </div>
+                </div>
+                <h3 class="font-bold text-slate-800 text-sm">${escHtml(item.title)}</h3>
+                <p class="text-xs text-slate-600 mt-1 leading-relaxed whitespace-pre-line">${escHtml(item.content)}</p>
+                <p class="text-[11px] text-slate-500 mt-2.5 font-medium"><i class="fa-regular fa-user mr-1"></i>Diposting oleh: ${escHtml(item.author)}</p>
+            </div>
+        `;
+    }).join('');
+}
+
+function handleAddAnnouncement(e) {
+    e.preventDefault();
+    const perms = ROLE_PERMISSIONS[currentUser.role];
+    if (!perms.canCreateAnnouncement) {
+        showToast('Anda tidak memiliki izin membuat pengumuman.', 'error');
+        return;
+    }
+    const title = document.getElementById('ann-title').value.trim();
+    const category = document.getElementById('ann-category').value;
+    const content = document.getElementById('ann-content').value.trim();
+
+    const newItem = {
+        id: String(Date.now()),
+        dateISO: todayStr,
+        title,
+        category,
+        author: currentUser.name,
+        creatorEmail: currentUser.email,
+        creatorRole: currentUser.role,
+        time: formatDateID(todayStr),
+        content
+    };
+    announcements.unshift(newItem);
+
+    if (IS_GAS_ENV) {
+        runGas('saveAnnouncementToSheet', [newItem]);
+    }
+
+    e.target.reset();
+    toggleModal('modal-announcement');
+    renderAnnouncements();
+    renderWebmasterHistory();
+    updateDashboardStats();
+    showToast('Pengumuman baru berhasil diterbitkan!', 'success');
+}
+
+function renderJobVacancies() {
+    const container = document.getElementById('job-vacancy-list');
+    if (jobVacancies.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-500 text-center py-6">Belum ada posisi lowongan terbuka saat ini.</p>';
+        return;
+    }
+    container.innerHTML = jobVacancies.map(job => {
+        const canDel = canDeleteRecord(job.creatorEmail);
+        const canEdit = canEditOwnedRecord(job.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreateJob);
+        const waTarget = job.waHrd || '6281234567811';
+        const waUrl = buildWaUrl(waTarget, `Halo HRD, saya ingin mereferensikan kandidat / bertanya terkait lowongan *${job.title}* (${job.dept}).`);
+        return `
+            <div class="p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/30 hover:bg-white transition-colors">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">${escHtml(job.type)}</span>
+                        <h3 class="font-bold text-slate-900 text-sm mt-1.5">${escHtml(job.title)}</h3>
+                        <p class="text-[11px] font-semibold text-emerald-700">${escHtml(job.dept)}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        ${canEdit ? `<button aria-label="Edit Loker Milik Sendiri" onclick="openEditItemModal('job', '${escHtml(job.id)}')" title="Edit Loker Milik Sendiri" class="jc-touch-btn text-slate-500 hover:text-emerald-700 text-xs"><i class="fa-solid fa-pen-to-square"></i></button>` : ''}
+                        ${canDel ? `<button aria-label="Hapus Loker" onclick="requestDeleteRecord('job', '${escHtml(job.id)}')" title="Hapus Loker" class="jc-touch-btn text-slate-500 hover:text-rose-600 text-xs"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                    </div>
+                </div>
+                <p class="text-xs text-slate-600 mt-2 leading-relaxed whitespace-pre-line">${escHtml(job.desc)}</p>
+                <div class="mt-3 pt-2.5 border-t border-emerald-100 flex items-center justify-between">
+                    <span class="text-[11px] text-slate-500">PIC: ${escHtml(job.author)}</span>
+                    <a href="${waUrl}" target="_blank" class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800">
+                        <i class="fa-brands fa-whatsapp"></i> Kirim Referral ke HRD
+                    </a>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function handleAddJobVacancy(e) {
+    e.preventDefault();
+    const perms = ROLE_PERMISSIONS[currentUser.role];
+    if (!perms.canCreateJob) {
+        showToast('Hanya HRD / Webmaster yang dapat mengisi lowongan pekerjaan.', 'error');
+        return;
+    }
+    const newJob = {
+        id: String(Date.now()),
+        dateISO: todayStr,
+        title: document.getElementById('job-title').value.trim(),
+        dept: document.getElementById('job-dept').value.trim(),
+        type: document.getElementById('job-type').value,
+        desc: document.getElementById('job-desc').value.trim(),
+        author: currentUser.name,
+        creatorEmail: currentUser.email,
+        waHrd: currentUser.wa || '6281234567811'
+    };
+    jobVacancies.unshift(newJob);
+
+    if (IS_GAS_ENV) {
+        runGas('saveJobVacancyToSheet', [newJob]);
+    }
+
+    e.target.reset();
+    toggleModal('modal-job-vacancy');
+    renderJobVacancies();
+    renderWebmasterHistory();
+    updateDashboardStats();
+    showToast('Info lowongan pekerjaan berhasil diposting!', 'success');
+}
+
+// --- 10. MODUL JOB TRACKER V.2.0 (ORDER DESAIN) ---
+function populateDesignYearFilter() {
+    const yearSelect = document.getElementById('filter-design-year');
+    const monthSelect = document.getElementById('filter-design-month');
+    const yearsSet = new Set([currentYearStr, '2025', '2024']);
+    designOrders.forEach(o => {
+        if (o.dateISO && o.dateISO.length >= 4) yearsSet.add(o.dateISO.substring(0, 4));
+    });
+
+    const sortedYears = Array.from(yearsSet).sort((a, b) => b.localeCompare(a));
+    yearSelect.innerHTML = '<option value="ALL">Semua Tahun</option>' + 
+        sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+    
+    yearSelect.value = currentYearStr;
+    const hasCurrentMonth = designOrders.some(o => o.dateISO && o.dateISO.startsWith(`${currentYearStr}-${currentMonthStr}`));
+    monthSelect.value = hasCurrentMonth ? currentMonthStr : 'ALL';
+}
+
+function toggleUrgentFilter() {
+    onlyUrgentFilter = !onlyUrgentFilter;
+    updateUrgentFilterButtonUI();
+    renderDesignTable();
+}
+
+function updateUrgentFilterButtonUI() {
+    const btn = document.getElementById('btn-filter-urgent');
+    if (onlyUrgentFilter) {
+        btn.className = 'text-xs font-bold px-3 py-2 rounded-xl border border-rose-600 bg-rose-600 text-white shadow-sm transition-colors flex items-center gap-1.5';
+    } else {
+        btn.className = 'text-xs font-bold px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors flex items-center gap-1.5';
+    }
+}
+
+function updateDesignRecapCards(ordersInPeriod, yearVal, monthVal) {
+    const monthNames = {
+        '01': 'Januari', '02': 'Februari', '03': 'Maret', '04': 'April',
+        '05': 'Mei', '06': 'Juni', '07': 'Juli', '08': 'Agustus',
+        '09': 'September', '10': 'Oktober', '11': 'November', '12': 'Desember'
+    };
+
+    let periodText = 'Semua Periode';
+    if (yearVal !== 'ALL' && monthVal !== 'ALL') periodText = `${monthNames[monthVal]} ${yearVal}`;
+    else if (yearVal !== 'ALL') periodText = `Tahun ${yearVal}`;
+    else if (monthVal !== 'ALL') periodText = `Bulan ${monthNames[monthVal]}`;
+
+    document.getElementById('recap-period-label').textContent = periodText;
+    document.getElementById('recap-total').textContent = ordersInPeriod.length;
+    document.getElementById('recap-antrean').textContent = ordersInPeriod.filter(o => o.status === 'Antrean').length;
+    document.getElementById('recap-pending').textContent = ordersInPeriod.filter(o => o.status === 'Pending').length;
+    document.getElementById('recap-revisi').textContent = ordersInPeriod.filter(o => o.status === 'Revisi').length;
+    document.getElementById('recap-selesai').textContent = ordersInPeriod.filter(o => o.status === 'Selesai').length;
+}
+
+const STATUS_STYLES = {
+    design: {
+        Antrean: 'bg-slate-100 text-slate-700 border-slate-200',
+        Pending: 'bg-amber-50 text-amber-700 border-amber-200',
+        Revisi: 'bg-purple-50 text-purple-700 border-purple-200',
+        Selesai: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        Cancel: 'bg-rose-50 text-rose-700 border-rose-200'
+    },
+    loan: {
+        Booking: 'bg-slate-100 text-slate-700 border-slate-200',
+        Disiapkan: 'bg-amber-50 text-amber-800 border-amber-200',
+        'Sudah Siap': 'bg-sky-50 text-sky-800 border-sky-200',
+        Diambil: 'bg-brand-50 text-brand-700 border-brand-200',
+        'Selesai!': 'bg-emerald-50 text-emerald-800 border-emerald-200'
+    },
+    leaderAcc: {
+        Menunggu: 'bg-amber-50 text-amber-800 border-amber-200',
+        Ya: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        Cancel: 'bg-rose-50 text-rose-800 border-rose-200'
+    }
+};
+
+let designCurrentPage = 1;
+let designShowAll = false;
+let lastDesignFilterKey = '';
+const DESIGN_PAGE_SIZE = 50;
+
+function changeDesignPage(delta) {
+    designShowAll = false;
+    designCurrentPage = Math.max(1, designCurrentPage + delta);
+    renderDesignTable();
+    const sec = document.getElementById('design-queue-section');
+    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function toggleDesignShowAll() {
+    designShowAll = !designShowAll;
+    designCurrentPage = 1;
+    renderDesignTable();
+}
+
+function renderDesignTable() {
+    const tbody = document.getElementById('design-orders-tbody');
+    const yearFilter = document.getElementById('filter-design-year').value;
+    const monthFilter = document.getElementById('filter-design-month').value;
+    const storeFilter = document.getElementById('filter-design-store').value;
+    const statusFilter = document.getElementById('filter-design-status').value;
+    const searchEl = document.getElementById('filter-design-search');
+    const searchQuery = searchEl ? searchEl.value.toLowerCase().trim() : '';
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+
+    const filterKey = `${yearFilter}|${monthFilter}|${storeFilter}|${statusFilter}|${onlyUrgentFilter}|${searchQuery}`;
+    if (filterKey !== lastDesignFilterKey) {
+        lastDesignFilterKey = filterKey;
+        designCurrentPage = 1;
+        designShowAll = false;
+    }
+
+    const periodFiltered = designOrders.filter(o => {
+        const oYear = o.dateISO ? o.dateISO.substring(0, 4) : '';
+        const oMonth = o.dateISO ? o.dateISO.substring(5, 7) : '';
+        const matchYear = yearFilter === 'ALL' || oYear === yearFilter;
+        const matchMonth = monthFilter === 'ALL' || oMonth === monthFilter;
+        return matchYear && matchMonth;
+    });
+
+    updateDesignRecapCards(periodFiltered, yearFilter, monthFilter);
+
+    const filtered = periodFiltered.filter(o => {
+        const matchStore = storeFilter === 'ALL' || o.stores.includes(storeFilter);
+        const matchStatus = statusFilter === 'ALL' || o.status === statusFilter;
+        const matchUrgent = !onlyUrgentFilter || o.isUrgent;
+        const matchSearch = !searchQuery ||
+            (o.id || '').toLowerCase().includes(searchQuery) ||
+            (o.produk || '').toLowerCase().includes(searchQuery) ||
+            (o.keterangan || '').toLowerCase().includes(searchQuery) ||
+            (o.pic || '').toLowerCase().includes(searchQuery) ||
+            (o.creatorName || '').toLowerCase().includes(searchQuery);
+        return matchStore && matchStatus && matchUrgent && matchSearch;
+    }).sort((a, b) => {
+        const aActiveUrgent = a.isUrgent && a.status !== 'Selesai' && a.status !== 'Cancel';
+        const bActiveUrgent = b.isUrgent && b.status !== 'Selesai' && b.status !== 'Cancel';
+        if (aActiveUrgent && !bActiveUrgent) return -1;
+        if (!aActiveUrgent && bActiveUrgent) return 1;
+        return 0;
+    });
+
+    const pagBar = document.getElementById('design-pagination-bar');
+    const mobileCardsEl = document.getElementById('design-mobile-cards');
+    if (filtered.length === 0) {
+        if (pagBar) pagBar.classList.add('hidden');
+        const emptyText = !isInitialDataLoaded ? 'Memuat data real-time...' : 'Tidak ada order pada periode atau filter yang dipilih.';
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-xs text-slate-500">${emptyText}</td></tr>`;
+        if (mobileCardsEl) mobileCardsEl.innerHTML = `<div class="py-10 px-4 text-center text-xs text-slate-500">${emptyText}</div>`;
+        return;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / DESIGN_PAGE_SIZE));
+    if (designCurrentPage > totalPages) designCurrentPage = totalPages;
+    const startIdx = designShowAll ? 0 : (designCurrentPage - 1) * DESIGN_PAGE_SIZE;
+    const pageItems = designShowAll ? filtered : filtered.slice(startIdx, startIdx + DESIGN_PAGE_SIZE);
+
+    if (pagBar) {
+        pagBar.classList.toggle('hidden', filtered.length <= DESIGN_PAGE_SIZE);
+        const infoEl = document.getElementById('design-pagination-info');
+        const pageEl = document.getElementById('design-pagination-page');
+        const prevBtn = document.getElementById('btn-design-prev-page');
+        const nextBtn = document.getElementById('btn-design-next-page');
+        const allBtn = document.getElementById('btn-design-show-all');
+        if (infoEl) {
+            infoEl.textContent = designShowAll
+                ? `Menampilkan seluruh ${filtered.length} order`
+                : `Menampilkan ${startIdx + 1}–${Math.min(startIdx + DESIGN_PAGE_SIZE, filtered.length)} dari ${filtered.length} order`;
+        }
+        if (pageEl) pageEl.textContent = designShowAll ? 'Semua' : `${designCurrentPage} / ${totalPages}`;
+        if (prevBtn) prevBtn.disabled = designShowAll || designCurrentPage <= 1;
+        if (nextBtn) nextBtn.disabled = designShowAll || designCurrentPage >= totalPages;
+        if (allBtn) allBtn.textContent = designShowAll ? 'Mode 50/Hal' : 'Semua';
+    }
+
+    tbody.innerHTML = pageItems.map(order => {
+        const safeId = escHtml(order.id);
+        const storeBadges = order.stores.map(s => {
+            let cls = 'bg-slate-100 text-slate-700 border-slate-200';
+            if (s === 'Godwin') cls = 'bg-brand-50 text-brand-700 border-brand-200';
+            else if (s === 'Sidji') cls = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+            else if (s === 'Gudang Trail') cls = 'bg-amber-50 text-amber-800 border-amber-200';
+            else if (s === 'JSH') cls = 'bg-sky-50 text-sky-700 border-sky-200';
+            else if (s === 'JC') cls = 'bg-rose-50 text-rose-700 border-rose-200';
+            else if (s === 'JSH Speedshop') cls = 'bg-cyan-50 text-cyan-700 border-cyan-200';
+            else if (s === 'Maxiclub') cls = 'bg-purple-50 text-purple-700 border-purple-200';
+            return `<span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md border ${cls} mr-1 mb-1">${escHtml(s)}</span>`;
+        }).join('');
+
+        const statusColor = STATUS_STYLES.design[order.status] || STATUS_STYLES.design.Antrean;
+
+        const isLockedDone = order.status === 'Selesai';
+        const isAccAllowed = perms.canAccOrder && isLockedDone && !order.accAdmin;
+        const isActiveUrgent = order.isUrgent && order.status !== 'Selesai' && order.status !== 'Cancel';
+
+        const rowHighlightClass = isActiveUrgent
+            ? 'bg-rose-50/90 hover:bg-rose-100/70 border-l-4 border-l-rose-600'
+            : (order.isUrgent ? 'bg-rose-50/30 hover:bg-slate-50/80 border-l-4 border-l-rose-300' : 'hover:bg-slate-50/80');
+
+        const urgentBadgeHtml = order.isUrgent
+            ? `<span class="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-600 text-white shadow-sm ${isActiveUrgent ? 'animate-pulse' : ''}"><i class="fa-solid fa-fire text-[11px]"></i> URGENT</span>`
+            : '';
+
+        const toggleUrgentBtn = (perms.canCreateOrder && !isLockedDone)
+            ? `<button type="button" onclick="toggleOrderUrgent('${safeId}')" class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1.5 rounded border ${order.isUrgent ? 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100' : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'}">${order.isUrgent ? 'Set Normal' : '+ Urgent'}</button>`
+            : '';
+
+        const adminWaUrl = order.creatorWa
+            ? buildWaUrl(order.creatorWa, `Halo ${order.creatorName}, saya ingin konfirmasi detail untuk Job Tracker *${order.id}* (${order.produk.split('\n')[0]}).`)
+            : '';
+        const adminWaBtn = adminWaUrl
+            ? `<a href="${adminWaUrl}" target="_blank" class="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md transition-colors"><i class="fa-brands fa-whatsapp text-emerald-600"></i> WA Admin</a>`
+            : '';
+
+        const designerWaNumber = lookupDesignerWa(order.pic);
+        const lastRevNote = order.revisionLogs && order.revisionLogs.length > 0 ? order.revisionLogs[0].note : '';
+        const designerWaUrl = designerWaNumber
+            ? buildWaUrl(
+                designerWaNumber,
+                `Halo ${order.pic}, update untuk Job Tracker *${order.id}* (${order.produk.split('\n')[0]}) - Status: *${order.status}*.` +
+                (lastRevNote ? `\nCatatan Revisi: "${lastRevNote}"` : '')
+            )
+            : '';
+        const designerWaBtn = designerWaUrl
+            ? `<a href="${designerWaUrl}" target="_blank" class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md transition-colors"><i class="fa-brands fa-whatsapp text-emerald-600"></i> WA ${escHtml(order.pic.split(' ')[0])}</a>`
+            : '';
+
+        const revBadgeHtml = order.revisionCount > 0
+            ? `<button type="button" onclick="openRevisionModal('${safeId}')" class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1.5 rounded-md bg-purple-100 text-purple-800 hover:bg-purple-200 transition-colors"><i class="fa-solid fa-rotate-left"></i> Rev ${order.revisionCount}x (Lihat)</button>`
+            : '';
+
+        const requestRevBtn = perms.canCreateOrder
+            ? `<button type="button" onclick="openRevisionModal('${safeId}')" class="mt-1.5 ml-1 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1.5 rounded-md border border-purple-200 bg-white text-purple-700 hover:bg-purple-50 transition-colors"><i class="fa-solid fa-pen-to-square"></i> + Revisi</button>`
+            : '';
+
+        const canDel = canDeleteRecord(order.creatorEmail) && !isLockedDone;
+        const picOptions = getDesignerOptionsForOrder(order.pic);
+        const createdTimeHHMM = extractHHMM(order.startedAt);
+        const completedTimeHHMM = extractHHMM(order.completedAt);
+        const completedTimeHtml = (order.status === 'Selesai' && completedTimeHHMM)
+            ? `<div title="Selesai pada: ${escHtml(formatTimestampShortID(order.completedAt))}" class="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md"><i class="fa-regular fa-clock"></i> ${escHtml(completedTimeHHMM)}</div>`
+            : '';
+
+        return `
+            <tr class="${rowHighlightClass} transition-colors align-top">
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                        <span class="font-bold text-slate-900 text-xs">${safeId}</span>
+                        ${urgentBadgeHtml}
+                    </div>
+                    <span class="block text-[11px] text-slate-500 mb-1.5">${escHtml(order.date)}${createdTimeHHMM ? ` <span class="font-semibold text-slate-700">&bull; ${escHtml(createdTimeHHMM)}</span>` : ''}</span>
+                    <div class="p-2 rounded-lg bg-slate-100/80 border border-slate-200/70">
+                        <p class="text-[11px] font-bold text-slate-800 leading-tight"><i class="fa-solid fa-user-pen text-brand-600 mr-1"></i>${escHtml(order.creatorName || '-')}</p>
+                        ${order.creatorEmail ? `<p class="text-[11px] text-slate-500 truncate max-w-[155px]">${escHtml(order.creatorEmail)}</p>` : ''}
+                        ${adminWaBtn}
+                    </div>
+                    ${toggleUrgentBtn}
+                </td>
+                <td class="py-3.5 px-4 max-w-xs">
+                    <p class="font-bold ${isActiveUrgent ? 'text-rose-950' : 'text-slate-900'} text-xs sm:text-sm whitespace-pre-line">${escHtml(order.produk)}</p>
+                    <span class="inline-block text-[11px] font-medium text-brand-600 mt-0.5">${escHtml(order.jenis)}</span>
+                    ${order.keterangan ? `<p class="text-xs text-slate-600 mt-1 leading-relaxed whitespace-pre-line">${escHtml(order.keterangan)}</p>` : ''}
+                    <div class="flex flex-wrap items-center gap-3 mt-1.5">
+                        ${order.link ? `<a href="${escHtml(order.link)}" target="_blank" class="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-600 hover:underline"><i class="fa-solid fa-folder-open"></i> Bahan</a>` : ''}
+                        ${order.resultLink ? `<a href="${escHtml(order.resultLink)}" target="_blank" class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 hover:underline"><i class="fa-solid fa-image"></i> Hasil Jadi</a>` : ''}
+                        ${(perms.canEditDesignProgress && !isLockedDone) ? `<button type="button" onclick="attachDesignResult('${safeId}')" class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-brand-600"><i class="fa-solid fa-link"></i> ${order.resultLink ? 'Ubah Link Hasil' : 'Lampirkan Hasil'}</button>` : ''}
+                    </div>
+                </td>
+                <td class="py-3.5 px-4 max-w-[180px]">
+                    <div class="flex flex-wrap">${storeBadges}</div>
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    ${renderDeadlineCellHtml(order.deadline, isActiveUrgent)}
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <select onchange="updateOrderPic('${safeId}', this.value)" ${(!perms.canEditDesignProgress || isLockedDone) ? 'disabled' : ''} title="${isLockedDone ? 'Order sudah Selesai (Read-Only)' : ''}" class="text-xs font-medium border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed block">
+                        ${picOptions.map(d => `<option value="${escHtml(d)}" ${order.pic === d ? 'selected' : ''}>${escHtml(d)}</option>`).join('')}
+                    </select>
+                    ${designerWaBtn}
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <select onchange="updateOrderStatus('${safeId}', this.value)" ${(!perms.canEditDesignProgress || isLockedDone) ? 'disabled' : ''} title="${isLockedDone ? 'Order sudah Selesai (Read-Only kecuali Revisi & ACC)' : ''}" class="text-xs font-semibold border rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-75 disabled:cursor-not-allowed block ${statusColor}">
+                        <option value="Antrean" ${order.status === 'Antrean' ? 'selected' : ''}>Antrean</option>
+                        <option value="Pending" ${order.status === 'Pending' ? 'selected' : ''}>Pending</option>
+                        <option value="Revisi" ${order.status === 'Revisi' ? 'selected' : ''}>Revisi</option>
+                        <option value="Selesai" ${order.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
+                        <option value="Cancel" ${order.status === 'Cancel' ? 'selected' : ''}>Cancel</option>
+                    </select>
+                    ${completedTimeHtml}
+                    <div class="flex flex-wrap items-center">
+                        ${revBadgeHtml}
+                        ${requestRevBtn}
+                    </div>
+                </td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                    <label class="inline-flex flex-col items-center ${isAccAllowed ? 'cursor-pointer' : 'cursor-not-allowed'}">
+                        <input type="checkbox" ${order.accAdmin ? 'checked' : ''} ${!isAccAllowed ? 'disabled' : ''} onchange="toggleOrderAcc('${safeId}', this.checked)" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 disabled:opacity-40">
+                        <span class="text-[11px] font-semibold mt-1 ${order.accAdmin ? 'text-emerald-600' : 'text-slate-500'}">
+                            ${order.accAdmin ? 'Approved' : (order.status === 'Selesai' ? 'Menunggu ACC' : 'Belum Selesai')}
+                        </span>
+                    </label>
+                </td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                    ${canDel ? `<button aria-label="Hapus Order" onclick="requestDeleteRecord('design', '${safeId}')" title="Hapus Order" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : (isLockedDone ? '<span title="Order sudah Selesai (Read-Only)" class="text-slate-300 text-xs"><i class="fa-solid fa-lock"></i></span>' : '<span class="text-[11px] text-slate-300">-</span>')}
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    if (mobileCardsEl) {
+        mobileCardsEl.innerHTML = pageItems.map(order => {
+            const safeId = escHtml(order.id);
+            const isLockedDone = order.status === 'Selesai';
+            const isAccAllowed = perms.canAccOrder && isLockedDone && !order.accAdmin;
+            const isActiveUrgent = order.isUrgent && order.status !== 'Selesai' && order.status !== 'Cancel';
+            const statusColor = STATUS_STYLES.design[order.status] || STATUS_STYLES.design.Antrean;
+            const picOptions = getDesignerOptionsForOrder(order.pic);
+            const createdTimeHHMM = extractHHMM(order.startedAt);
+            const completedTimeHHMM = extractHHMM(order.completedAt);
+            const canDel = canDeleteRecord(order.creatorEmail) && !isLockedDone;
+            const storeBadges = order.stores.map(s => `<span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md border bg-brand-50 text-brand-700 border-brand-200">${escHtml(s)}</span>`).join('');
+            const cardBg = isActiveUrgent ? 'bg-rose-50/70' : (isLockedDone ? 'bg-emerald-50/20' : 'bg-white');
+
+            return `
+                <article class="p-4 space-y-3 ${cardBg}">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="font-extrabold text-slate-900 text-xs">${safeId}</span>
+                                ${order.isUrgent ? '<span class="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-rose-600 text-white"><i class="fa-solid fa-fire"></i> URGENT</span>' : ''}
+                                <span class="text-[11px] text-slate-500">${escHtml(order.date)}${createdTimeHHMM ? ` &bull; ${escHtml(createdTimeHHMM)}` : ''}</span>
+                            </div>
+                            <p class="font-bold text-slate-900 text-sm mt-1 whitespace-pre-line">${escHtml(order.produk)}</p>
+                            <p class="text-[11px] font-medium text-brand-600">${escHtml(order.jenis)} &bull; Oleh ${escHtml(order.creatorName || '-')}</p>
+                        </div>
+                        ${canDel ? `<button type="button" aria-label="Hapus Order" onclick="requestDeleteRecord('design', '${safeId}')" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 rounded-lg shrink-0"><i class="fa-solid fa-trash-can"></i></button>` : (isLockedDone ? '<span class="text-slate-400 p-1 shrink-0" title="Read-Only"><i class="fa-solid fa-lock text-xs"></i></span>' : '')}
+                    </div>
+
+                    ${order.keterangan ? `<p class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 whitespace-pre-line">${escHtml(order.keterangan)}</p>` : ''}
+
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        ${storeBadges}
+                        <span class="ml-auto text-[11px] font-semibold text-slate-600"><i class="fa-regular fa-calendar mr-1"></i>${escHtml(order.deadline || '-')}</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <span class="block text-[11px] font-bold text-slate-500 mb-1">PIC Desainer</span>
+                            <select aria-label="PIC Desainer ${safeId}" onchange="updateOrderPic('${safeId}', this.value)" ${(!perms.canEditDesignProgress || isLockedDone) ? 'disabled' : ''} class="w-full text-xs font-medium border border-slate-200 rounded-xl px-2.5 py-2 bg-white text-slate-700 disabled:bg-slate-100 disabled:text-slate-500">
+                                ${picOptions.map(d => `<option value="${escHtml(d)}" ${order.pic === d ? 'selected' : ''}>${escHtml(d)}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div>
+                            <span class="block text-[11px] font-bold text-slate-500 mb-1">Status${(order.status === 'Selesai' && completedTimeHHMM) ? ` (${escHtml(completedTimeHHMM)})` : ''}</span>
+                            <select aria-label="Status Order ${safeId}" onchange="updateOrderStatus('${safeId}', this.value)" ${(!perms.canEditDesignProgress || isLockedDone) ? 'disabled' : ''} class="w-full text-xs font-semibold border rounded-xl px-2.5 py-2 disabled:opacity-75 ${statusColor}">
+                                <option value="Antrean" ${order.status === 'Antrean' ? 'selected' : ''}>Antrean</option>
+                                <option value="Pending" ${order.status === 'Pending' ? 'selected' : ''}>Pending</option>
+                                <option value="Revisi" ${order.status === 'Revisi' ? 'selected' : ''}>Revisi</option>
+                                <option value="Selesai" ${order.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
+                                <option value="Cancel" ${order.status === 'Cancel' ? 'selected' : ''}>Cancel</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                        <div class="flex flex-wrap items-center gap-2">
+                            ${order.link ? `<a href="${escHtml(order.link)}" target="_blank" class="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 px-2.5 py-1.5 rounded-lg bg-brand-50"><i class="fa-solid fa-folder-open"></i> Bahan</a>` : ''}
+                            ${order.resultLink ? `<a href="${escHtml(order.resultLink)}" target="_blank" class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 px-2.5 py-1.5 rounded-lg bg-emerald-50"><i class="fa-solid fa-image"></i> Hasil</a>` : ''}
+                            ${(perms.canEditDesignProgress && !isLockedDone) ? `<button type="button" onclick="attachDesignResult('${safeId}')" class="jc-touch-btn inline-flex items-center gap-1 text-xs font-semibold text-slate-700 px-2.5 py-1.5 rounded-lg bg-slate-100"><i class="fa-solid fa-link"></i> Hasil</button>` : ''}
+                            ${(order.revisionCount > 0 || perms.canCreateOrder) ? `<button type="button" onclick="openRevisionModal('${safeId}')" class="jc-touch-btn inline-flex items-center gap-1 text-xs font-bold text-purple-700 px-2.5 py-1.5 rounded-lg bg-purple-50 border border-purple-200"><i class="fa-solid fa-rotate-left"></i> ${order.revisionCount > 0 ? `Rev ${order.revisionCount}x` : '+ Revisi'}</button>` : ''}
+                        </div>
+                        <label class="inline-flex items-center gap-2 text-xs font-bold ${order.accAdmin ? 'text-emerald-700' : 'text-slate-600'} ${isAccAllowed ? 'cursor-pointer' : 'opacity-60'}">
+                            <input type="checkbox" ${order.accAdmin ? 'checked' : ''} ${!isAccAllowed ? 'disabled' : ''} onchange="toggleOrderAcc('${safeId}', this.checked)" class="w-4 h-4 rounded text-emerald-600">
+                            <span>${order.accAdmin ? 'ACC ✓' : 'ACC'}</span>
+                        </label>
+                    </div>
+                </article>
+            `;
+        }).join('');
+    }
+}
+
+function handleAddDesignOrder(e) {
+    e.preventDefault();
+    const perms = ROLE_PERMISSIONS[currentUser.role];
+    if (!perms.canCreateOrder) {
+        showToast('Akses ditolak: Anda tidak memiliki wewenang membuat order.', 'error');
+        return;
+    }
+
+    const produk = document.getElementById('order-product').value.trim();
+    const jenis = document.getElementById('order-type').value;
+    const deadlineRaw = document.getElementById('order-deadline').value;
+    const deadlineTimeEl = document.getElementById('order-deadline-time');
+    const deadlineTimeRaw = deadlineTimeEl ? deadlineTimeEl.value.trim() : '';
+    const keterangan = document.getElementById('order-notes').value.trim();
+    const link = document.getElementById('order-link').value.trim();
+    const isUrgent = document.getElementById('order-urgent').checked;
+
+    const checkedStores = Array.from(document.querySelectorAll('input[name="order_stores"]:checked')).map(cb => cb.value);
+    if (checkedStores.length === 0) {
+        showToast('Pilih minimal 1 toko marketplace!', 'error');
+        return;
+    }
+
+    const newId = 'ORD-' + String(designOrders.length + 1).padStart(4, '0');
+    const formattedDeadline = formatShortDeadlineID(deadlineRaw, deadlineTimeRaw);
+    const newOrder = {
+        id: newId,
+        dateISO: todayStr,
+        date: formatDateID(todayStr),
+        creatorName: currentUser.name,
+        creatorEmail: currentUser.email,
+        creatorWa: currentUser.wa || '',
+        produk,
+        jenis,
+        stores: checkedStores,
+        deadline: formattedDeadline,
+        link,
+        resultLink: '',
+        keterangan,
+        pic: 'Belum Ditugaskan',
+        status: 'Antrean',
+        accAdmin: false,
+        isUrgent,
+        revisionCount: 0,
+        revisionLogs: [],
+        startedAt: getNowTimestampISO(),
+        completedAt: ''
+    };
+    designOrders.unshift(newOrder);
+
+    if (IS_GAS_ENV) {
+        runGas('saveNewDesignOrderToSheet', [newOrder], res => {
+            if (res && res.success && res.id) {
+                newOrder.id = res.id;
+                renderDesignTable();
+                renderDesignerEvaluation();
+                renderWebmasterHistory();
+            }
+        });
+    }
+
+    e.target.reset();
+    document.getElementById('order-deadline').value = tomorrowStr;
+    populateDesignYearFilter();
+    populateDesignerEvalFilters(false);
+    populateWebmasterHistoryYears();
+    renderDesignTable();
+    renderDesignerEvaluation();
+    renderWebmasterHistory();
+    updateDashboardStats();
+
+    triggerDesignerDeviceAlert(
+        isUrgent ? `🔥 URGENT Job Tracker (${newId})` : `🎨 Order Desain Baru (${newId})`,
+        `${produk} (${checkedStores.join(', ')}) oleh ${currentUser.name}`,
+        isUrgent
+    );
+
+    showToast(isUrgent ? `Order URGENT ${newId} dikirim & notifikasi perangkat dipicu!` : `Order ${newId} berhasil dikirim ke tim desain!`, isUrgent ? 'error' : 'success');
+}
+
+function openRevisionModal(orderId) {
+    const order = designOrders.find(o => o.id === orderId);
+    if (!order) return;
+
+    document.getElementById('rev-order-id').value = orderId;
+    document.getElementById('rev-modal-subtitle').textContent = `${order.id} • ${order.produk}`;
+    document.getElementById('rev-note-input').value = '';
+
+    const perms = ROLE_PERMISSIONS[currentUser.role];
+    document.getElementById('form-submit-revision').classList.toggle('hidden', !perms.canCreateOrder);
+
+    const historyContainer = document.getElementById('rev-history-list');
+    if (!order.revisionLogs || order.revisionLogs.length === 0) {
+        historyContainer.innerHTML = '<p class="text-xs text-slate-500 italic bg-slate-50 p-3 rounded-xl border border-slate-200/60">Belum ada catatan revisi untuk order ini.</p>';
+    } else {
+        historyContainer.innerHTML = order.revisionLogs.map(log => `
+            <div class="p-3 rounded-xl bg-purple-50/70 border border-purple-200/80">
+                <div class="flex items-center justify-between text-[11px] font-bold text-purple-900 mb-1">
+                    <span>Putaran Revisi #${log.round} • ${escHtml(log.by)}</span>
+                    <span class="text-purple-600 font-normal">${escHtml(log.time)}</span>
+                </div>
+                <p class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">${escHtml(log.note)}</p>
+            </div>
+        `).join('');
+    }
+
+    toggleModal('modal-revision');
+}
+
+function handleSaveRevision(e) {
+    e.preventDefault();
+    const orderId = document.getElementById('rev-order-id').value;
+    const note = document.getElementById('rev-note-input').value.trim();
+    const order = designOrders.find(o => o.id === orderId);
+    if (!order || !note) return;
+
+    order.revisionCount = (order.revisionCount || 0) + 1;
+    order.status = 'Revisi';
+    order.accAdmin = false;
+    order.completedAt = '';
+    if (!order.revisionLogs) order.revisionLogs = [];
+    order.revisionLogs.unshift({
+        round: order.revisionCount,
+        by: currentUser.name,
+        time: formatDateID(todayStr),
+        note
+    });
+
+    if (IS_GAS_ENV) {
+        runGas('updateDesignOrderFields', [orderId, {
+            Status: 'Revisi',
+            ACC_Admin: false,
+            Waktu_Selesai: '',
+            Jumlah_Revisi: order.revisionCount,
+            Log_Revisi_JSON: JSON.stringify(order.revisionLogs)
+        }]);
+    }
+
+    toggleModal('modal-revision');
+    renderDesignTable();
+    renderDesignerEvaluation();
+    updateDashboardStats();
+    triggerDesignerDeviceAlert(`🔄 Revisi Desain #${order.revisionCount} (${order.id})`, `${order.produk}: ${note}`, order.isUrgent);
+    showToast(`Revisi #${order.revisionCount} tersimpan & notifikasi dikirim ke tim desain!`, 'info');
+}
+
+function toggleOrderUrgent(orderId) {
+    if (!ROLE_PERMISSIONS[currentUser.role].canCreateOrder) return;
+    const order = designOrders.find(o => o.id === orderId);
+    if (!order) return;
+    if (order.status === 'Selesai') {
+        showToast('Order yang sudah Selesai bersifat Read-Only (kecuali Revisi & ACC).', 'info');
+        return;
+    }
+    order.isUrgent = !order.isUrgent;
+    if (IS_GAS_ENV) {
+        runGas('updateDesignOrderFields', [orderId, { Is_Urgent: order.isUrgent }]);
+    }
+    renderDesignTable();
+    updateDashboardStats();
+    showToast(order.isUrgent ? `Order ${orderId} ditandai URGENT!` : `Prioritas ${orderId} dikembalikan ke Normal.`, order.isUrgent ? 'error' : 'info');
+}
+
+function updateOrderPic(orderId, newPic) {
+    if (!ROLE_PERMISSIONS[currentUser.role].canEditDesignProgress) return;
+    const order = designOrders.find(o => o.id === orderId);
+    if (!order) return;
+    if (order.status === 'Selesai') {
+        showToast('Order yang sudah Selesai bersifat Read-Only.', 'info');
+        renderDesignTable();
+        return;
+    }
+    order.pic = newPic;
+    if (IS_GAS_ENV) {
+        runGas('updateDesignOrderFields', [orderId, { PIC: newPic }]);
+    }
+    renderDesignTable();
+    populateDesignerEvalFilters(false);
+    renderDesignerEvaluation();
+    showToast(`PIC Desainer ${orderId} diubah ke ${newPic}`, 'info');
+}
+
+function updateOrderStatus(orderId, newStatus) {
+    if (!ROLE_PERMISSIONS[currentUser.role].canEditDesignProgress) return;
+    const order = designOrders.find(o => o.id === orderId);
+    if (!order) return;
+    if (order.status === 'Selesai') {
+        showToast('Order yang sudah Selesai terkunci (ajukan Revisi jika perlu perbaikan).', 'info');
+        renderDesignTable();
+        return;
+    }
+    order.status = newStatus;
+    const updates = { Status: newStatus };
+    if (!order.startedAt) {
+        order.startedAt = getNowTimestampISO();
+        updates.Waktu_Mulai = order.startedAt;
+    }
+    if (newStatus === 'Selesai') {
+        order.completedAt = getNowTimestampISO();
+        updates.Waktu_Selesai = order.completedAt;
+    } else {
+        order.accAdmin = false;
+        order.completedAt = '';
+        updates.ACC_Admin = false;
+        updates.Waktu_Selesai = '';
+    }
+    if (IS_GAS_ENV) {
+        runGas('updateDesignOrderFields', [orderId, updates]);
+    }
+    renderDesignTable();
+    renderDesignerEvaluation();
+    updateDashboardStats();
+    showToast(`Status ${orderId} diperbarui menjadi ${newStatus}`, 'info');
+}
+
+function toggleOrderAcc(orderId, isChecked) {
+    if (!ROLE_PERMISSIONS[currentUser.role].canAccOrder) return;
+    const order = designOrders.find(o => o.id === orderId);
+    if (!order) return;
+    if (order.status !== 'Selesai' || order.accAdmin) {
+        renderDesignTable();
+        return;
+    }
+    order.accAdmin = Boolean(isChecked);
+    if (IS_GAS_ENV) {
+        runGas('updateDesignOrderFields', [orderId, { ACC_Admin: order.accAdmin }]);
+    }
+    renderDesignTable();
+    showToast(order.accAdmin ? `Order ${orderId} telah di-ACC!` : `ACC untuk ${orderId} dibatalkan.`, order.accAdmin ? 'success' : 'info');
+}
+
+function attachDesignResult(orderId) {
+    if (!ROLE_PERMISSIONS[currentUser.role].canEditDesignProgress) return;
+    const order = designOrders.find(o => o.id === orderId);
+    if (!order) return;
+    if (order.status === 'Selesai') {
+        showToast('Order yang sudah Selesai bersifat Read-Only.', 'info');
+        return;
+    }
+    const inputUrl = window.prompt('Masukkan URL Google Drive / link hasil desain:', order.resultLink || 'https://drive.google.com/');
+    if (inputUrl === null) return;
+    order.resultLink = inputUrl.trim();
+    if (IS_GAS_ENV) {
+        runGas('updateDesignOrderFields', [orderId, { Link_Hasil: order.resultLink }]);
+    }
+    renderDesignTable();
+    showToast(order.resultLink ? `Link hasil desain berhasil dilampirkan pada ${orderId}!` : `Link hasil desain pada ${orderId} dikosongkan.`, 'success');
+}
+
+// --- 10B. EVALUASI KINERJA STAFF DESAIN (KEPALA DIVISI DESAIN & WEBMASTER) ---
+let evalFilterInitialized = false;
+
+function populateDesignerEvalFilters(resetToLatest = false) {
+    const yearSel = document.getElementById('eval-filter-year');
+    const monthSel = document.getElementById('eval-filter-month');
+    const staffSel = document.getElementById('eval-filter-staff');
+    if (!yearSel || !monthSel || !staffSel) return;
+
+    const prevYear = yearSel.value || 'ALL';
+    const prevStaff = staffSel.value || 'ALL';
+
+    const yearsSet = new Set([currentYearStr, '2025', '2024']);
+    const yearMonths = [];
+    const staffSet = new Set();
+
+    designOrders.forEach(o => {
+        if (o.dateISO && /^\d{4}-\d{2}/.test(o.dateISO)) {
+            yearsSet.add(o.dateISO.substring(0, 4));
+            yearMonths.push(o.dateISO.substring(0, 7));
+        }
+        const picName = (o.pic || 'Belum Ditugaskan').trim();
+        if (picName) staffSet.add(picName);
+    });
+    registeredUsers.forEach(u => {
+        if (u.role === 'DESIGNER' && u.name) staffSet.add(u.name.trim());
+    });
+
+    const sortedYears = Array.from(yearsSet).sort((a, b) => b.localeCompare(a));
+    yearSel.innerHTML = '<option value="ALL">Semua Tahun</option>' +
+        sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+
+    const sortedStaff = Array.from(staffSet).sort((a, b) => a.localeCompare(b));
+    staffSel.innerHTML = '<option value="ALL">Semua Staff Desain</option>' +
+        sortedStaff.map(s => `<option value="${escHtml(s)}">${escHtml(s)}</option>`).join('');
+
+    if (!evalFilterInitialized || resetToLatest) {
+        let latestYear = currentYearStr;
+        let latestMonth = currentMonthStr;
+        if (yearMonths.length > 0) {
+            yearMonths.sort((a, b) => b.localeCompare(a));
+            latestYear = yearMonths[0].substring(0, 4);
+            latestMonth = yearMonths[0].substring(5, 7);
+        }
+        yearSel.value = latestYear;
+        monthSel.value = latestMonth;
+        staffSel.value = 'ALL';
+        evalFilterInitialized = true;
+    } else {
+        yearSel.value = prevYear;
+        staffSel.value = sortedStaff.includes(prevStaff) ? prevStaff : 'ALL';
+    }
+}
+
+function renderDesignerEvaluation() {
+    const section = document.getElementById('designer-eval-section');
+    if (!section) return;
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+    if (!perms.canViewDesignerEval) return;
+
+    const yearVal = document.getElementById('eval-filter-year').value;
+    const monthVal = document.getElementById('eval-filter-month').value;
+    const staffVal = document.getElementById('eval-filter-staff').value;
+
+    const monthNames = {
+        '01': 'Januari', '02': 'Februari', '03': 'Maret', '04': 'April',
+        '05': 'Mei', '06': 'Juni', '07': 'Juli', '08': 'Agustus',
+        '09': 'September', '10': 'Oktober', '11': 'November', '12': 'Desember'
+    };
+    let periodLabel = 'Semua Periode (Ongoing)';
+    if (yearVal !== 'ALL' && monthVal !== 'ALL') periodLabel = `${monthNames[monthVal]} ${yearVal}`;
+    else if (yearVal !== 'ALL') periodLabel = `Tahun ${yearVal} (Ongoing)`;
+    else if (monthVal !== 'ALL') periodLabel = `Bulan ${monthNames[monthVal]}`;
+
+    const filtered = designOrders.filter(o => {
+        const oYear = o.dateISO ? o.dateISO.substring(0, 4) : '';
+        const oMonth = o.dateISO ? o.dateISO.substring(5, 7) : '';
+        const picName = (o.pic || 'Belum Ditugaskan').trim();
+        const matchYear = yearVal === 'ALL' || oYear === yearVal;
+        const matchMonth = monthVal === 'ALL' || oMonth === monthVal;
+        const matchStaff = staffVal === 'ALL' || picName === staffVal;
+        return matchYear && matchMonth && matchStaff;
+    });
+
+    // 1. Hitung KPI Utama
+    const totalCount = filtered.length;
+    const doneOrders = filtered.filter(o => o.status === 'Selesai');
+    const unfinishedOrders = filtered.filter(o => o.status !== 'Selesai');
+    const completionPct = totalCount > 0 ? Math.round((doneOrders.length / totalCount) * 100) : 0;
+
+    const measuredDurations = [];
+    filtered.forEach(o => {
+        const info = computeJobDurationInfo(o);
+        if (info.isMeasured && info.minutes != null) measuredDurations.push(info.minutes);
+    });
+    const overallAvg = measuredDurations.length > 0
+        ? formatMinutesID(measuredDurations.reduce((a, b) => a + b, 0) / measuredDurations.length)
+        : '-';
+
+    document.getElementById('eval-kpi-total').textContent = totalCount;
+    document.getElementById('eval-kpi-period-note').textContent = periodLabel;
+    document.getElementById('eval-kpi-done').textContent = doneOrders.length;
+    document.getElementById('eval-kpi-rate').textContent = `${completionPct}% tingkat selesai`;
+    document.getElementById('eval-kpi-avg-time').textContent = overallAvg;
+    document.getElementById('eval-kpi-open').textContent = unfinishedOrders.length;
+    document.getElementById('eval-unfinished-count-badge').textContent = `${unfinishedOrders.length} Job`;
+    const subtabBadge = document.getElementById('subtab-eval-open-badge');
+    if (subtabBadge) subtabBadge.textContent = unfinishedOrders.length;
+
+    // 2. Rekapitulasi per Staff Desain
+    const staffMap = {};
+    filtered.forEach(o => {
+        const pic = (o.pic || 'Belum Ditugaskan').trim();
+        if (!staffMap[pic]) {
+            staffMap[pic] = { pic, total: 0, selesai: 0, antrean: 0, pending: 0, revisi: 0, cancel: 0, durations: [] };
+        }
+        const rec = staffMap[pic];
+        rec.total++;
+        if (o.status === 'Selesai') rec.selesai++;
+        else if (o.status === 'Pending') rec.pending++;
+        else if (o.status === 'Revisi') rec.revisi++;
+        else if (o.status === 'Cancel') rec.cancel++;
+        else rec.antrean++;
+
+        const dInfo = computeJobDurationInfo(o);
+        if (dInfo.isMeasured && dInfo.minutes != null) rec.durations.push(dInfo.minutes);
+    });
+
+    const staffRows = Object.values(staffMap).sort((a, b) => b.total - a.total);
+    const recapTbody = document.getElementById('eval-staff-recap-tbody');
+    if (staffRows.length === 0) {
+        recapTbody.innerHTML = '<tr><td colspan="9" class="py-8 text-center text-slate-500">Belum ada data job pada periode ini.</td></tr>';
+    } else {
+        recapTbody.innerHTML = staffRows.map(r => {
+            const pct = r.total > 0 ? Math.round((r.selesai / r.total) * 100) : 0;
+            const avgStr = r.durations.length > 0
+                ? `${formatMinutesID(r.durations.reduce((a, b) => a + b, 0) / r.durations.length)} (${r.durations.length} job)`
+                : 'Belum ada jam selesai';
+            return `
+                <tr class="hover:bg-slate-50/80">
+                    <td class="py-3 px-3.5 font-bold text-slate-900">${escHtml(r.pic)}</td>
+                    <td class="py-3 px-3 text-center font-extrabold text-slate-900">${r.total}</td>
+                    <td class="py-3 px-3 text-center font-bold text-emerald-700 bg-emerald-50/40">${r.selesai}</td>
+                    <td class="py-3 px-3 text-center font-semibold text-slate-600">${r.antrean}</td>
+                    <td class="py-3 px-3 text-center font-bold text-amber-700 bg-amber-50/40">${r.pending}</td>
+                    <td class="py-3 px-3 text-center font-bold text-purple-700 bg-purple-50/40">${r.revisi}</td>
+                    <td class="py-3 px-3 text-center font-bold text-rose-700 bg-rose-50/40">${r.cancel}</td>
+                    <td class="py-3 px-3 text-center">
+                        <span class="inline-block px-2 py-0.5 rounded-md font-bold ${pct >= 80 ? 'bg-emerald-100 text-emerald-800' : (pct >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800')}">${pct}%</span>
+                    </td>
+                    <td class="py-3 px-3.5 font-semibold text-brand-700">${escHtml(avgStr)}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    // 3. Tabel Rincian Waktu Pengerjaan Setiap Job
+    const durTbody = document.getElementById('eval-duration-tbody');
+    if (filtered.length === 0) {
+        durTbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-500">Tidak ada job pada periode ini.</td></tr>';
+    } else {
+        durTbody.innerHTML = filtered.map(o => {
+            const dInfo = computeJobDurationInfo(o);
+            const startDisplay = o.startedAt ? formatTimestampShortID(o.startedAt) : (o.date || '-');
+            const endDisplay = o.completedAt ? formatTimestampShortID(o.completedAt) : (o.status === 'Selesai' ? 'Tercatat Selesai' : '-');
+            let stCls = 'bg-slate-100 text-slate-700';
+            if (o.status === 'Selesai') stCls = 'bg-emerald-100 text-emerald-800';
+            else if (o.status === 'Pending') stCls = 'bg-amber-100 text-amber-800';
+            else if (o.status === 'Revisi') stCls = 'bg-purple-100 text-purple-800';
+            else if (o.status === 'Cancel') stCls = 'bg-rose-100 text-rose-800';
+            return `
+                <tr class="hover:bg-slate-50/80 align-top">
+                    <td class="py-2.5 px-3.5 whitespace-nowrap">
+                        <span class="font-bold text-slate-900 block">${escHtml(o.id)}</span>
+                        <span class="text-[11px] text-slate-500">${escHtml(o.date)}</span>
+                    </td>
+                    <td class="py-2.5 px-3.5 max-w-xs">
+                        <p class="font-semibold text-slate-900 whitespace-pre-line">${escHtml(o.produk)}</p>
+                        <p class="text-[11px] text-slate-500 mt-0.5">${escHtml((o.stores || []).join(', '))}</p>
+                    </td>
+                    <td class="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-700">${escHtml(o.pic || 'Belum Ditugaskan')}</td>
+                    <td class="py-2.5 px-3 whitespace-nowrap text-slate-600">${escHtml(startDisplay)}</td>
+                    <td class="py-2.5 px-3 whitespace-nowrap text-slate-600">${escHtml(endDisplay)}</td>
+                    <td class="py-2.5 px-3 whitespace-nowrap font-bold ${dInfo.isMeasured ? 'text-brand-700' : 'text-slate-500'}">${escHtml(dInfo.label)}</td>
+                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        <span class="inline-block px-2 py-0.5 rounded-md font-bold text-[11px] ${stCls}">${escHtml(o.status)}</span>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    // 4. Tabel Khusus Job Tidak Selesai, Pending, Revisi, atau Cancel
+    const unfTbody = document.getElementById('eval-unfinished-tbody');
+    if (unfinishedOrders.length === 0) {
+        unfTbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-emerald-600 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i>Semua job pada periode ini berstatus Selesai!</td></tr>';
+    } else {
+        unfTbody.innerHTML = unfinishedOrders.map(o => {
+            const dInfo = computeJobDurationInfo(o);
+            let stCls = 'bg-slate-100 text-slate-700';
+            if (o.status === 'Pending') stCls = 'bg-amber-100 text-amber-800';
+            else if (o.status === 'Revisi') stCls = 'bg-purple-100 text-purple-800';
+            else if (o.status === 'Cancel') stCls = 'bg-rose-100 text-rose-800';
+            return `
+                <tr class="hover:bg-rose-50/40 align-top">
+                    <td class="py-2.5 px-3.5 whitespace-nowrap">
+                        <span class="font-bold text-slate-900 block">${escHtml(o.id)}</span>
+                        <span class="text-[11px] text-slate-500">${escHtml(o.date)}</span>
+                    </td>
+                    <td class="py-2.5 px-3.5 max-w-sm">
+                        <p class="font-bold text-slate-900 whitespace-pre-line">${escHtml(o.produk)}</p>
+                        ${o.keterangan ? `<p class="text-[11px] text-slate-600 mt-0.5 whitespace-pre-line">${escHtml(o.keterangan)}</p>` : ''}
+                    </td>
+                    <td class="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-700">${escHtml(o.pic || 'Belum Ditugaskan')}</td>
+                    <td class="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-700">${escHtml(formatShortDeadlineID(o.deadline))}</td>
+                    <td class="py-2.5 px-3 whitespace-nowrap font-bold text-rose-700">${escHtml(dInfo.label)}</td>
+                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        <span class="inline-block px-2 py-0.5 rounded-md font-bold text-[11px] ${stCls}">${escHtml(o.status)}</span>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+}
+
+function printDesignerEvalReport() {
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+    if (!perms.canViewDesignerEval) {
+        showToast('Khusus Kepala Divisi Desain / Webmaster untuk mencetak laporan evaluasi.', 'error');
+        return;
+    }
+
+    const yearVal = document.getElementById('eval-filter-year').value;
+    const monthSel = document.getElementById('eval-filter-month');
+    const monthVal = monthSel.value;
+    const staffSel = document.getElementById('eval-filter-staff');
+
+    let periodLabel = 'Semua Periode (Ongoing)';
+    if (yearVal !== 'ALL' && monthVal !== 'ALL') periodLabel = `${monthSel.options[monthSel.selectedIndex].text} ${yearVal}`;
+    else if (yearVal !== 'ALL') periodLabel = `Tahun ${yearVal} (Ongoing)`;
+    else if (monthVal !== 'ALL') periodLabel = `Bulan ${monthSel.options[monthSel.selectedIndex].text}`;
+
+    const nowStr = new Date().toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+
+    document.getElementById('eval-print-by').textContent = `${currentUser.name} (${currentUser.email})`;
+    document.getElementById('eval-print-time').textContent = `${nowStr} WIB`;
+    document.getElementById('eval-print-period').textContent = periodLabel;
+    document.getElementById('eval-print-staff').textContent = staffSel.options[staffSel.selectedIndex].text;
+    document.getElementById('eval-print-sign-name').textContent = currentUser.name;
+
+    document.body.classList.add('printing-designer-eval');
+    const cleanup = () => {
+        document.body.classList.remove('printing-designer-eval');
+        window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    setTimeout(cleanup, 1200);
+}
+
+// --- 11. MODUL JADWAL STUDIO FOTO ---
+function renderStudioTable() {
+    const tbody = document.getElementById('studio-tbody');
+    const filterDate = document.getElementById('filter-studio-date').value;
+    const perms = ROLE_PERMISSIONS[currentUser.role];
+
+    const filtered = studioBookings
+        .filter(b => !filterDate || b.date === filterDate)
+        .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-xs text-slate-500">Belum ada jadwal studio pada tanggal ini.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = filtered.map(b => {
+        let statusBadge = 'bg-brand-50 text-brand-700 border-brand-200';
+        if (b.status === 'Sedang Dipakai') statusBadge = 'bg-amber-50 text-amber-700 border-amber-200';
+        else if (b.status === 'Selesai') statusBadge = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        else if (b.status === 'Dibatalkan') statusBadge = 'bg-rose-50 text-rose-700 border-rose-200';
+
+        const canDel = canDeleteRecord(b.creatorEmail);
+        const canEditStatus = canEditOwnedRecord(b.creatorEmail, perms.canBookStudio);
+
+        return `
+            <tr class="hover:bg-slate-50/80 transition-colors">
+                <td class="py-3.5 px-4 whitespace-nowrap font-semibold text-xs text-slate-800">${formatDateID(b.date)}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <span class="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">${b.startTime} - ${b.endTime}</span>
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap text-xs font-semibold text-slate-800">${b.user}</td>
+                <td class="py-3.5 px-4 text-xs text-slate-700 max-w-xs font-medium">${b.keperluan}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700">${b.divisi}</span>
+                </td>
+                <td class="py-3.5 px-4 text-xs text-slate-500">${b.peralatan || '-'}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <select onchange="updateStudioStatus('${escHtml(b.id)}', this.value)" ${!canEditStatus ? 'disabled' : ''} title="${canEditStatus ? 'Ubah status jadwal Anda' : 'Hanya pembuat jadwal yang dapat mengubah status ini'}" class="text-xs font-semibold border rounded-lg px-2.5 py-1.5 focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${statusBadge}">
+                        <option value="Booked" ${b.status === 'Booked' ? 'selected' : ''}>Booked</option>
+                        <option value="Sedang Dipakai" ${b.status === 'Sedang Dipakai' ? 'selected' : ''}>Sedang Dipakai</option>
+                        <option value="Selesai" ${b.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
+                        <option value="Dibatalkan" ${b.status === 'Dibatalkan' ? 'selected' : ''}>Dibatalkan</option>
+                    </select>
+                </td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                    ${canDel ? `<button aria-label="Hapus Jadwal" onclick="requestDeleteRecord('studio', '${escHtml(b.id)}')" title="Hapus Jadwal" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : '<span class="text-[11px] text-slate-300">-</span>'}
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function handleAddStudioBooking(e) {
+    e.preventDefault();
+    if (!ROLE_PERMISSIONS[currentUser.role].canBookStudio) {
+        showToast('Anda tidak memiliki izin booking studio foto.', 'error');
+        return;
+    }
+
+    const user = document.getElementById('studio-user').value.trim();
+    const divisi = document.getElementById('studio-division').value;
+    const date = document.getElementById('studio-date').value;
+    const startTime = document.getElementById('studio-start').value;
+    const endTime = document.getElementById('studio-end').value;
+    const keperluan = document.getElementById('studio-purpose').value.trim();
+    const peralatan = document.getElementById('studio-equipment').value.trim();
+
+    const alertBox = document.getElementById('studio-conflict-alert');
+    const alertMsg = document.getElementById('studio-conflict-msg');
+
+    if (startTime >= endTime) {
+        alertBox.classList.remove('hidden');
+        alertMsg.textContent = 'Jam selesai harus lebih akhir dari jam mulai.';
+        return;
+    }
+
+    const conflict = studioBookings.find(b => 
+        b.date === date && 
+        b.status !== 'Dibatalkan' &&
+        (startTime < b.endTime && endTime > b.startTime)
+    );
+
+    if (conflict) {
+        alertBox.classList.remove('hidden');
+        alertMsg.textContent = `Jadwal bentrok dengan ${conflict.user} (${conflict.startTime} - ${conflict.endTime}) untuk "${conflict.keperluan}".`;
+        return;
+    }
+
+    alertBox.classList.add('hidden');
+    const newBooking = {
+        id: String(Date.now()),
+        user,
+        creatorEmail: currentUser.email,
+        date,
+        startTime,
+        endTime,
+        keperluan,
+        divisi,
+        peralatan,
+        status: 'Booked'
+    };
+    studioBookings.push(newBooking);
+
+    if (IS_GAS_ENV) {
+        runGas('saveStudioBookingToSheet', [newBooking], res => {
+            if (res && res.success === false) syncFromGoogleSheets(false);
+        });
+    }
+
+    e.target.reset();
+    document.getElementById('studio-date').value = todayStr;
+    toggleModal('modal-studio');
+    renderStudioTable();
+    renderWebmasterHistory();
+    updateDashboardStats();
+    showToast('Booking studio foto berhasil disimpan!', 'success');
+}
+
+function updateStudioStatus(id, newStatus) {
+    const booking = studioBookings.find(b => String(b.id) === String(id));
+    if (!booking) return;
+    if (!canEditOwnedRecord(booking.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canBookStudio)) {
+        showToast('Anda hanya dapat mengubah jadwal studio yang Anda buat sendiri.', 'error');
+        renderStudioTable();
+        return;
+    }
+    booking.status = newStatus;
+    if (IS_GAS_ENV) {
+        runGas('updateOwnedRecordInSheet', ['Jadwal_Studio', String(id), { Status: newStatus }]);
+    }
+    renderStudioTable();
+    updateDashboardStats();
+    showToast(`Status studio diubah menjadi ${newStatus}`, 'info');
+}
+
+function resetStudioFilter() {
+    document.getElementById('filter-studio-date').value = '';
+    renderStudioTable();
+}
+
+// --- 12. MODUL JADWAL RUANG MEETING ---
+function renderMeetingTable() {
+    const tbody = document.getElementById('meeting-tbody');
+    const filterRoom = document.getElementById('filter-meeting-room').value;
+    const filterDate = document.getElementById('filter-meeting-date').value;
+    const perms = ROLE_PERMISSIONS[currentUser.role];
+
+    const filtered = meetingBookings
+        .filter(m => (filterRoom === 'ALL' || m.room === filterRoom) && (!filterDate || m.date === filterDate))
+        .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-xs text-slate-500">Belum ada jadwal meeting pada filter yang dipilih.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = filtered.map(m => {
+        let statusBadge = 'bg-sky-50 text-sky-700 border-sky-200';
+        if (m.status === 'Berlangsung') statusBadge = 'bg-amber-50 text-amber-700 border-amber-200';
+        else if (m.status === 'Selesai') statusBadge = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        else if (m.status === 'Dibatalkan') statusBadge = 'bg-rose-50 text-rose-700 border-rose-200';
+
+        const canDel = canDeleteRecord(m.creatorEmail);
+        const canEditStatus = canEditOwnedRecord(m.creatorEmail, perms.canBookMeeting);
+
+        return `
+            <tr class="hover:bg-slate-50/80 transition-colors">
+                <td class="py-3.5 px-4 whitespace-nowrap font-semibold text-xs text-slate-800">${formatDateID(m.date)}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <span class="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">${m.startTime} - ${m.endTime}</span>
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap text-xs font-bold text-sky-700">${m.room}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap text-xs font-semibold text-slate-800">${m.user}</td>
+                <td class="py-3.5 px-4 text-xs text-slate-700 max-w-xs font-medium">${m.agenda}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">${m.divisi}</span>
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <select onchange="updateMeetingStatus('${escHtml(m.id)}', this.value)" ${!canEditStatus ? 'disabled' : ''} title="${canEditStatus ? 'Ubah status meeting Anda' : 'Hanya pembuat jadwal yang dapat mengubah status ini'}" class="text-xs font-semibold border rounded-lg px-2.5 py-1.5 focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${statusBadge}">
+                        <option value="Booked" ${m.status === 'Booked' ? 'selected' : ''}>Booked</option>
+                        <option value="Berlangsung" ${m.status === 'Berlangsung' ? 'selected' : ''}>Berlangsung</option>
+                        <option value="Selesai" ${m.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
+                        <option value="Dibatalkan" ${m.status === 'Dibatalkan' ? 'selected' : ''}>Dibatalkan</option>
+                    </select>
+                </td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                    ${canDel ? `<button aria-label="Hapus Jadwal Meeting" onclick="requestDeleteRecord('meeting', '${escHtml(m.id)}')" title="Hapus Jadwal Meeting" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : '<span class="text-[11px] text-slate-300">-</span>'}
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function handleAddMeetingBooking(e) {
+    e.preventDefault();
+    if (!ROLE_PERMISSIONS[currentUser.role].canBookMeeting) {
+        showToast('Anda tidak memiliki izin booking ruang meeting.', 'error');
+        return;
+    }
+
+    const user = document.getElementById('meeting-user').value.trim();
+    const room = document.getElementById('meeting-room').value;
+    const date = document.getElementById('meeting-date').value;
+    const startTime = document.getElementById('meeting-start').value;
+    const endTime = document.getElementById('meeting-end').value;
+    const agenda = document.getElementById('meeting-agenda').value.trim();
+    const divisi = document.getElementById('meeting-division').value.trim();
+
+    const alertBox = document.getElementById('meeting-conflict-alert');
+    const alertMsg = document.getElementById('meeting-conflict-msg');
+
+    if (startTime >= endTime) {
+        alertBox.classList.remove('hidden');
+        alertMsg.textContent = 'Jam selesai harus lebih akhir dari jam mulai.';
+        return;
+    }
+
+    const conflict = meetingBookings.find(m =>
+        m.room === room &&
+        m.date === date &&
+        m.status !== 'Dibatalkan' &&
+        (startTime < m.endTime && endTime > m.startTime)
+    );
+
+    if (conflict) {
+        alertBox.classList.remove('hidden');
+        alertMsg.textContent = `${room} sudah dibooking oleh ${conflict.user} (${conflict.startTime} - ${conflict.endTime}) untuk "${conflict.agenda}".`;
+        return;
+    }
+
+    alertBox.classList.add('hidden');
+    const newMeeting = {
+        id: String(Date.now()),
+        user,
+        creatorEmail: currentUser.email,
+        room,
+        date,
+        startTime,
+        endTime,
+        agenda,
+        divisi,
+        status: 'Booked'
+    };
+    meetingBookings.push(newMeeting);
+
+    if (IS_GAS_ENV) {
+        runGas('saveMeetingBookingToSheet', [newMeeting], res => {
+            if (res && res.success === false) syncFromGoogleSheets(false);
+        });
+    }
+
+    e.target.reset();
+    document.getElementById('meeting-date').value = todayStr;
+    toggleModal('modal-meeting');
+    renderMeetingTable();
+    renderWebmasterHistory();
+    updateDashboardStats();
+    showToast('Booking ruang meeting berhasil disimpan!', 'success');
+}
+
+function updateMeetingStatus(id, newStatus) {
+    const item = meetingBookings.find(m => String(m.id) === String(id));
+    if (!item) return;
+    if (!canEditOwnedRecord(item.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canBookMeeting)) {
+        showToast('Anda hanya dapat mengubah jadwal meeting yang Anda buat sendiri.', 'error');
+        renderMeetingTable();
+        return;
+    }
+    item.status = newStatus;
+    if (IS_GAS_ENV) {
+        runGas('updateOwnedRecordInSheet', ['Jadwal_Meeting', String(id), { Status: newStatus }]);
+    }
+    renderMeetingTable();
+    updateDashboardStats();
+    showToast(`Status ruang meeting diubah menjadi ${newStatus}`, 'info');
+}
+
+function resetMeetingFilter() {
+    document.getElementById('filter-meeting-room').value = 'ALL';
+    document.getElementById('filter-meeting-date').value = '';
+    renderMeetingTable();
+}
+
+// --- 13. MODUL PRODUCT KNOWLEDGE ---
+function renderProductGrid() {
+    const grid = document.getElementById('product-grid');
+    const query = document.getElementById('search-product').value.toLowerCase().trim();
+
+    const filtered = products.filter(p => 
+        p.name.toLowerCase().includes(query) || 
+        p.sku.toLowerCase().includes(query) || 
+        p.category.toLowerCase().includes(query)
+    );
+
+    if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full py-12 text-center text-xs text-slate-500 bg-white rounded-2xl border border-slate-200">Produk tidak ditemukan.</div>`;
+        return;
+    }
+
+    grid.innerHTML = filtered.map(p => {
+        const canDel = canDeleteRecord(p.creatorEmail);
+        const canEdit = canEditOwnedRecord(p.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreatePK);
+        return `
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col justify-between hover:border-brand-300 hover:shadow-md transition-all">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">${p.sku}</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] font-medium text-brand-600">${escHtml(p.category.split('•')[0])}</span>
+                            ${canEdit ? `<button aria-label="Edit Produk Milik Sendiri" onclick="openEditItemModal('product', '${escHtml(p.id)}')" title="Edit Produk Milik Sendiri" class="jc-touch-btn text-slate-500 hover:text-brand-600 text-xs"><i class="fa-solid fa-pen-to-square"></i></button>` : ''}
+                            ${canDel ? `<button aria-label="Hapus Item PK" onclick="requestDeleteRecord('product', '${escHtml(p.id)}')" title="Hapus Item PK" class="jc-touch-btn text-slate-500 hover:text-rose-600 text-xs"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-base leading-snug">${escHtml(p.name)}</h3>
+                    <p class="text-xs text-slate-600 mt-2 line-clamp-3 leading-relaxed">${escHtml(p.usp)}</p>
+                </div>
+                <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
+                    <span class="text-[11px] text-slate-500">${p.specs.length} Poin Spesifikasi</span>
+                    <button onclick="openProductDetail('${escHtml(p.id)}')" class="inline-flex items-center gap-1.5 text-xs font-bold text-brand-600 hover:text-brand-700">
+                        <span>Lihat Detail &amp; FAQ</span>
+                        <i class="fa-solid fa-arrow-right text-[11px]"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function openEditItemModal(type, id) {
+    document.getElementById('edit-item-type').value = type;
+    document.getElementById('edit-item-id').value = String(id);
+    const pkExtra = document.getElementById('edit-pk-extra');
+    pkExtra.classList.add('hidden');
+
+    if (type === 'announcement') {
+        const item = announcements.find(a => String(a.id) === String(id));
+        if (!item || !canEditOwnedRecord(item.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreateAnnouncement)) {
+            showToast('Anda hanya dapat mengedit pengumuman yang Anda buat sendiri.', 'error');
+            return;
+        }
+        document.getElementById('edit-modal-title').textContent = 'Edit Pengumuman Kantor';
+        document.getElementById('edit-label-field1').textContent = 'Judul Pengumuman *';
+        document.getElementById('edit-field1').value = item.title;
+        document.getElementById('edit-label-field2').textContent = 'Kategori *';
+        document.getElementById('edit-field2').value = item.category;
+        document.getElementById('edit-label-field3').textContent = 'Isi Pengumuman *';
+        document.getElementById('edit-field3').value = item.content;
+    } else if (type === 'job') {
+        const job = jobVacancies.find(j => String(j.id) === String(id));
+        if (!job || !canEditOwnedRecord(job.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreateJob)) {
+            showToast('Anda hanya dapat mengedit lowongan kerja yang Anda buat sendiri.', 'error');
+            return;
+        }
+        document.getElementById('edit-modal-title').textContent = 'Edit Info Lowongan Pekerjaan';
+        document.getElementById('edit-label-field1').textContent = 'Posisi yang Dibutuhkan *';
+        document.getElementById('edit-field1').value = job.title;
+        document.getElementById('edit-label-field2').textContent = 'Divisi *';
+        document.getElementById('edit-field2').value = job.dept;
+        document.getElementById('edit-label-field3').textContent = 'Kualifikasi Singkat *';
+        document.getElementById('edit-field3').value = job.desc;
+    } else if (type === 'product') {
+        const prod = products.find(p => String(p.id) === String(id));
+        if (!prod || !canEditOwnedRecord(prod.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreatePK)) {
+            showToast('Anda hanya dapat mengedit item Product Knowledge yang Anda buat sendiri.', 'error');
+            return;
+        }
+        document.getElementById('edit-modal-title').textContent = `Edit Product Knowledge (${prod.sku})`;
+        document.getElementById('edit-label-field1').textContent = 'Nama Produk *';
+        document.getElementById('edit-field1').value = prod.name;
+        document.getElementById('edit-label-field2').textContent = 'Kategori & Brand *';
+        document.getElementById('edit-field2').value = prod.category;
+        document.getElementById('edit-label-field3').textContent = 'Keunggulan Utama (USP) *';
+        document.getElementById('edit-field3').value = prod.usp;
+        pkExtra.classList.remove('hidden');
+        document.getElementById('edit-pk-specs').value = prod.specs.join(', ');
+        document.getElementById('edit-pk-faq').value = prod.faq;
+    }
+
+    toggleModal('modal-edit-item');
+}
+
+function handleSaveEditedItem(e) {
+    e.preventDefault();
+    const type = document.getElementById('edit-item-type').value;
+    const id = String(document.getElementById('edit-item-id').value);
+    const val1 = document.getElementById('edit-field1').value.trim();
+    const val2 = document.getElementById('edit-field2').value.trim();
+    const val3 = document.getElementById('edit-field3').value.trim();
+
+    if (type === 'announcement') {
+        const item = announcements.find(a => String(a.id) === id);
+        if (!item || !canEditOwnedRecord(item.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreateAnnouncement)) return;
+        item.title = val1;
+        item.category = val2;
+        item.content = val3;
+        if (IS_GAS_ENV) {
+            runGas('updateOwnedRecordInSheet', ['Pengumuman', id, { Judul: val1, Kategori: val2, Isi: val3 }]);
+        }
+        renderAnnouncements();
+    } else if (type === 'job') {
+        const job = jobVacancies.find(j => String(j.id) === id);
+        if (!job || !canEditOwnedRecord(job.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreateJob)) return;
+        job.title = val1;
+        job.dept = val2;
+        job.desc = val3;
+        if (IS_GAS_ENV) {
+            runGas('updateOwnedRecordInSheet', ['Lowongan_Kerja', id, { Posisi: val1, Divisi: val2, Deskripsi: val3 }]);
+        }
+        renderJobVacancies();
+    } else if (type === 'product') {
+        const prod = products.find(p => String(p.id) === id);
+        if (!prod || !canEditOwnedRecord(prod.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreatePK)) return;
+        prod.name = val1;
+        prod.category = val2;
+        prod.usp = val3;
+        const specsStr = document.getElementById('edit-pk-specs').value;
+        prod.specs = specsStr.split(',').map(s => s.trim()).filter(Boolean);
+        prod.faq = document.getElementById('edit-pk-faq').value.trim();
+        if (IS_GAS_ENV) {
+            runGas('updateOwnedRecordInSheet', ['Product_Knowledge', id, {
+                Nama_Produk: val1,
+                Brand_Toko: val2,
+                USP: val3,
+                Spesifikasi: prod.specs.join(', '),
+                FAQ: prod.faq
+            }]);
+        }
+        renderProductGrid();
+    }
+
+    toggleModal('modal-edit-item');
+    showToast('Perubahan item milik Anda berhasil disimpan!', 'success');
+}
+
+function handleAddProductKnowledge(e) {
+    e.preventDefault();
+    if (!ROLE_PERMISSIONS[currentUser.role].canCreatePK) {
+        showToast('Anda tidak memiliki izin menambah item Product Knowledge.', 'error');
+        return;
+    }
+
+    const sku = document.getElementById('pk-sku').value.trim().toUpperCase();
+    const store = document.getElementById('pk-store').value;
+    const name = document.getElementById('pk-name').value.trim();
+    const usp = document.getElementById('pk-usp').value.trim();
+    const specsRaw = document.getElementById('pk-specs').value.trim();
+    const faq = document.getElementById('pk-faq').value.trim();
+
+    const newProd = {
+        id: String(Date.now()),
+        dateISO: todayStr,
+        sku,
+        name,
+        category: `${store} • Katalog Produk`,
+        creatorEmail: currentUser.email,
+        usp,
+        specs: specsRaw.split(',').map(s => s.trim()).filter(Boolean),
+        faq
+    };
+    products.unshift(newProd);
+
+    if (IS_GAS_ENV) {
+        runGas('saveProductKnowledgeToSheet', [newProd]);
+    }
+
+    e.target.reset();
+    toggleModal('modal-product-add');
+    renderProductGrid();
+    renderWebmasterHistory();
+    updateDashboardStats();
+    showToast(`Item Product Knowledge ${sku} berhasil ditambahkan!`, 'success');
+}
+
+function openProductDetail(id) {
+    const product = products.find(p => String(p.id) === String(id));
+    if (!product) return;
+
+    document.getElementById('detail-prod-sku').textContent = product.sku;
+    document.getElementById('detail-prod-name').textContent = product.name;
+    document.getElementById('detail-prod-category').textContent = product.category;
+    document.getElementById('detail-prod-usp').textContent = product.usp;
+    document.getElementById('detail-prod-faq').textContent = product.faq;
+    document.getElementById('detail-prod-specs').innerHTML = product.specs.map(s => `<li>${s}</li>`).join('');
+
+    const copyBtn = document.getElementById('btn-copy-copywriting');
+    copyBtn.onclick = () => {
+        const textToCopy = `${product.name} (${product.sku})\n\nKeunggulan:\n${product.usp}\n\nSpesifikasi:\n- ${product.specs.join('\n- ')}`;
+        navigator.clipboard.writeText(textToCopy);
+        showToast('Copywriting deskripsi produk disalin ke clipboard!', 'success');
+    };
+
+    toggleModal('modal-product-detail');
+}
+
+// --- 13B. MODUL PEMINJAMAN PRODUK ---
+function renderDashboardLoanApprovals() {
+    const panel = document.getElementById('dashboard-loan-approval-panel');
+    const listEl = document.getElementById('dashboard-loan-approval-list');
+    const countEl = document.getElementById('dash-loan-pending-count');
+    if (!panel || !listEl || !countEl) return;
+
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+    const pendingLoans = productLoans.filter(l => !l.leaderAcc || l.leaderAcc === 'Menunggu');
+
+    if (!perms.canAccLoanLeader || pendingLoans.length === 0) {
+        panel.classList.add('hidden');
+        return;
+    }
+
+    panel.classList.remove('hidden');
+    countEl.textContent = pendingLoans.length;
+
+    listEl.innerHTML = pendingLoans.map(loan => {
+        const safeId = escHtml(loan.id);
+        return `
+            <div class="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-[11px] font-extrabold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md">${safeId}</span>
+                        <span class="text-[11px] font-semibold text-slate-500"><i class="fa-regular fa-clock mr-1"></i>${escHtml(formatDayDateTimeShortID(loan.borrowTime || loan.dateISO))}</span>
+                        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-brand-50 text-brand-700">${escHtml(loan.division)}</span>
+                    </div>
+                    <p class="text-xs sm:text-sm font-bold text-slate-900 mt-1 whitespace-pre-line">${escHtml(loan.productName)}</p>
+                    <p class="text-xs text-slate-600 mt-0.5"><span class="font-semibold">${escHtml(loan.borrower)}</span> &bull; Keperluan: ${escHtml(loan.purpose)}</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="updateLoanLeaderAcc('${safeId}', 'Ya')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors">
+                        <i class="fa-solid fa-check"></i> ACC (Ya)
+                    </button>
+                    <button type="button" onclick="updateLoanLeaderAcc('${safeId}', 'Cancel')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors">
+                        <i class="fa-solid fa-xmark"></i> Cancel
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function renderProductLoansTable() {
+    const tbody = document.getElementById('loan-tbody');
+    if (!tbody) return;
+
+    const searchEl = document.getElementById('filter-loan-search');
+    const accEl = document.getElementById('filter-loan-acc');
+    const statusEl = document.getElementById('filter-loan-status');
+    const query = searchEl ? searchEl.value.toLowerCase().trim() : '';
+    const accFilter = accEl ? accEl.value : 'ALL';
+    const statusFilter = statusEl ? statusEl.value : 'ALL';
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+
+    // Update 4 KPI cards
+    const statTotal = document.getElementById('loan-stat-total');
+    const statWait = document.getElementById('loan-stat-wait-leader');
+    const statActive = document.getElementById('loan-stat-active');
+    const statRet = document.getElementById('loan-stat-returned');
+    if (statTotal) statTotal.textContent = productLoans.length;
+    if (statWait) statWait.textContent = productLoans.filter(l => !l.leaderAcc || l.leaderAcc === 'Menunggu').length;
+    if (statActive) statActive.textContent = productLoans.filter(l => l.leaderAcc !== 'Cancel' && !(l.status === 'Selesai!' && l.warehouseAcc)).length;
+    if (statRet) statRet.textContent = productLoans.filter(l => l.status === 'Selesai!' && l.warehouseAcc).length;
+
+    const filtered = productLoans.filter(l => {
+        const lAcc = l.leaderAcc || 'Menunggu';
+        const matchAcc = accFilter === 'ALL' || lAcc === accFilter;
+        const matchStatus = statusFilter === 'ALL' || l.status === statusFilter;
+        const matchQuery = !query ||
+            (l.id || '').toLowerCase().includes(query) ||
+            (l.productName || '').toLowerCase().includes(query) ||
+            (l.borrower || '').toLowerCase().includes(query) ||
+            (l.purpose || '').toLowerCase().includes(query) ||
+            (l.division || '').toLowerCase().includes(query);
+        return matchAcc && matchStatus && matchQuery;
+    });
+
+    const mobileCardsEl = document.getElementById('loan-mobile-cards');
+    if (filtered.length === 0) {
+        const emptyMsg = !isInitialDataLoaded ? 'Memuat data real-time...' : 'Belum ada data peminjaman produk yang sesuai filter.';
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-xs text-slate-500">${emptyMsg}</td></tr>`;
+        if (mobileCardsEl) mobileCardsEl.innerHTML = `<div class="py-10 px-4 text-center text-xs text-slate-500">${emptyMsg}</div>`;
+        return;
+    }
+
+    tbody.innerHTML = filtered.map(loan => {
+        const safeId = escHtml(loan.id);
+        const lAcc = loan.leaderAcc || 'Menunggu';
+        const isCancelled = lAcc === 'Cancel';
+        const isReturnedComplete = loan.status === 'Selesai!' && Boolean(loan.warehouseAcc);
+        const isBorrowerSelf = currentUser && loan.creatorEmail && loan.creatorEmail.toLowerCase() === currentUser.email.toLowerCase();
+
+        const leaderCls = STATUS_STYLES.leaderAcc[lAcc] || STATUS_STYLES.leaderAcc.Menunggu;
+        const statusCls = STATUS_STYLES.loan[loan.status] || STATUS_STYLES.loan.Booking;
+
+        const canEditLeaderAcc = perms.canAccLoanLeader && !isReturnedComplete;
+        const canEditStatusAll = perms.canManageLoanStatus && !isReturnedComplete && !isCancelled;
+        const canMarkDoneSelf = isBorrowerSelf && !canEditStatusAll && !isReturnedComplete && !isCancelled && loan.status !== 'Selesai!';
+        const canCheckWarehouse = perms.canAccLoanWarehouse && loan.status === 'Selesai!' && !isCancelled && !isReturnedComplete;
+        const canDel = canDeleteRecord(loan.creatorEmail) && !isReturnedComplete;
+
+        const statusOptionsHtml = ['Booking', 'Disiapkan', 'Sudah Siap', 'Diambil', 'Selesai!']
+            .map(st => `<option value="${st}" ${loan.status === st ? 'selected' : ''}>${st}</option>`)
+            .join('');
+
+        return `
+            <tr class="${isCancelled ? 'bg-rose-50/40' : (isReturnedComplete ? 'bg-emerald-50/30' : 'hover:bg-slate-50/80')} transition-colors align-top">
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <span class="font-bold text-slate-900 text-xs block">${safeId}</span>
+                    <span class="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md">
+                        <i class="fa-regular fa-clock text-[11px]"></i>
+                        ${escHtml(formatDayDateTimeShortID(loan.borrowTime || loan.dateISO))}
+                    </span>
+                </td>
+                <td class="py-3.5 px-4 max-w-xs">
+                    <p class="font-bold text-slate-900 text-xs sm:text-sm whitespace-pre-line">${escHtml(loan.productName)}</p>
+                    <p class="text-xs text-slate-600 mt-1"><span class="font-semibold text-slate-500">Keperluan:</span> ${escHtml(loan.purpose)}</p>
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <p class="text-xs font-bold text-slate-800">${escHtml(loan.borrower)}</p>
+                    <span class="inline-block mt-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 border border-brand-200">${escHtml(loan.division)}</span>
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <select onchange="updateLoanLeaderAcc('${safeId}', this.value)" ${!canEditLeaderAcc ? 'disabled' : ''} title="${canEditLeaderAcc ? 'Pilih ACC Kapten Tim / Kepala Divisi' : 'Hanya Kapten Tim / Kepala Divisi yang dapat mengubah ACC ini'}" class="text-xs font-bold border rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:opacity-75 disabled:cursor-not-allowed block ${leaderCls}">
+                        <option value="Menunggu" ${lAcc === 'Menunggu' ? 'selected' : ''}>Menunggu ACC</option>
+                        <option value="Ya" ${lAcc === 'Ya' ? 'selected' : ''}>✓ Ya (ACC)</option>
+                        <option value="Cancel" ${lAcc === 'Cancel' ? 'selected' : ''}>✕ Cancel</option>
+                    </select>
+                    ${loan.leaderAccBy ? `<span class="block text-[11px] text-slate-500 mt-1">Oleh: ${escHtml(loan.leaderAccBy)}</span>` : ''}
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    ${isCancelled
+                        ? '<span class="inline-block text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 border border-rose-200">Dibatalkan (Cancel)</span>'
+                        : `<select onchange="updateLoanStatus('${safeId}', this.value)" ${!canEditStatusAll ? 'disabled' : ''} class="text-xs font-semibold border rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:opacity-75 disabled:cursor-not-allowed block ${statusCls}">
+                            ${statusOptionsHtml}
+                           </select>
+                           ${canMarkDoneSelf ? `<button type="button" onclick="updateLoanStatus('${safeId}', 'Selesai!')" class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-check"></i> Tandai Selesai!</button>` : ''}`
+                    }
+                </td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                    <label class="inline-flex flex-col items-center ${canCheckWarehouse ? 'cursor-pointer' : 'cursor-not-allowed'}">
+                        <input type="checkbox" ${loan.warehouseAcc ? 'checked' : ''} ${!canCheckWarehouse ? 'disabled' : ''} onchange="toggleLoanWarehouseAcc('${safeId}', this.checked)" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 disabled:opacity-40">
+                        <span class="text-[11px] font-semibold mt-1 ${loan.warehouseAcc ? 'text-emerald-700' : 'text-slate-500'}">
+                            ${loan.warehouseAcc ? 'Kembali ✓' : (loan.status === 'Selesai!' ? 'Menunggu Gudang' : 'Belum Selesai!')}
+                        </span>
+                        ${loan.warehouseAccBy ? `<span class="text-[11px] text-slate-500">${escHtml(loan.warehouseAccBy)}</span>` : ''}
+                    </label>
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    ${(loan.status === 'Selesai!' && loan.warehouseAcc && loan.returnedAt)
+                        ? `<span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg"><i class="fa-solid fa-calendar-check"></i>${escHtml(formatDayDateTimeShortID(loan.returnedAt))}</span>`
+                        : '<span class="text-[11px] text-slate-500 italic">Otomatis saat Selesai! &amp; ACC Gudang</span>'
+                    }
+                </td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                    ${canDel
+                        ? `<button aria-label="Hapus Peminjaman" type="button" onclick="requestDeleteRecord('loan', '${safeId}')" title="Hapus Peminjaman" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>`
+                        : (isReturnedComplete ? '<span title="Barang sudah kembali & di-ACC Gudang" class="text-emerald-500 text-xs"><i class="fa-solid fa-lock"></i></span>' : '<span class="text-[11px] text-slate-300">-</span>')
+                    }
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    if (mobileCardsEl) {
+        mobileCardsEl.innerHTML = filtered.map(loan => {
+            const safeId = escHtml(loan.id);
+            const lAcc = loan.leaderAcc || 'Menunggu';
+            const isCancelled = lAcc === 'Cancel';
+            const isReturnedComplete = loan.status === 'Selesai!' && Boolean(loan.warehouseAcc);
+            const isBorrowerSelf = currentUser && loan.creatorEmail && loan.creatorEmail.toLowerCase() === currentUser.email.toLowerCase();
+            const leaderCls = STATUS_STYLES.leaderAcc[lAcc] || STATUS_STYLES.leaderAcc.Menunggu;
+            const statusCls = STATUS_STYLES.loan[loan.status] || STATUS_STYLES.loan.Booking;
+            const canEditLeaderAcc = perms.canAccLoanLeader && !isReturnedComplete;
+            const canEditStatusAll = perms.canManageLoanStatus && !isReturnedComplete && !isCancelled;
+            const canMarkDoneSelf = isBorrowerSelf && !canEditStatusAll && !isReturnedComplete && !isCancelled && loan.status !== 'Selesai!';
+            const canCheckWarehouse = perms.canAccLoanWarehouse && loan.status === 'Selesai!' && !isCancelled && !isReturnedComplete;
+            const canDel = canDeleteRecord(loan.creatorEmail) && !isReturnedComplete;
+            const statusOptionsHtml = ['Booking', 'Disiapkan', 'Sudah Siap', 'Diambil', 'Selesai!']
+                .map(st => `<option value="${st}" ${loan.status === st ? 'selected' : ''}>${st}</option>`).join('');
+            const cardBg = isCancelled ? 'bg-rose-50/40' : (isReturnedComplete ? 'bg-emerald-50/30' : 'bg-white');
+
+            return `
+                <article class="p-4 space-y-3 ${cardBg}">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="font-extrabold text-slate-900 text-xs">${safeId}</span>
+                                <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md">
+                                    <i class="fa-regular fa-clock"></i> ${escHtml(formatDayDateTimeShortID(loan.borrowTime || loan.dateISO))}
+                                </span>
+                            </div>
+                            <p class="font-bold text-slate-900 text-sm mt-1.5 whitespace-pre-line">${escHtml(loan.productName)}</p>
+                            <p class="text-xs text-slate-600 mt-0.5"><span class="font-semibold text-slate-500">Keperluan:</span> ${escHtml(loan.purpose)}</p>
+                            <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                <span class="text-xs font-bold text-slate-800"><i class="fa-regular fa-user mr-1 text-slate-500"></i>${escHtml(loan.borrower)}</span>
+                                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 border border-brand-200">${escHtml(loan.division)}</span>
+                            </div>
+                        </div>
+                        ${canDel ? `<button aria-label="Hapus Peminjaman" type="button" onclick="requestDeleteRecord('loan', '${safeId}')" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600 rounded-lg shrink-0"><i class="fa-solid fa-trash-can"></i></button>` : (isReturnedComplete ? '<span class="text-emerald-600 p-1 shrink-0" title="Terkunci"><i class="fa-solid fa-lock text-xs"></i></span>' : '')}
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <span class="block text-[11px] font-bold text-slate-500 mb-1">ACC Kapten / Kepala</span>
+                            <select aria-label="ACC Kepala ${safeId}" onchange="updateLoanLeaderAcc('${safeId}', this.value)" ${!canEditLeaderAcc ? 'disabled' : ''} class="w-full text-xs font-bold border rounded-xl px-2.5 py-2 disabled:opacity-75 ${leaderCls}">
+                                <option value="Menunggu" ${lAcc === 'Menunggu' ? 'selected' : ''}>Menunggu ACC</option>
+                                <option value="Ya" ${lAcc === 'Ya' ? 'selected' : ''}>✓ Ya (ACC)</option>
+                                <option value="Cancel" ${lAcc === 'Cancel' ? 'selected' : ''}>✕ Cancel</option>
+                            </select>
+                            ${loan.leaderAccBy ? `<span class="block text-[11px] text-slate-500 mt-0.5">Oleh: ${escHtml(loan.leaderAccBy)}</span>` : ''}
+                        </div>
+                        <div>
+                            <span class="block text-[11px] font-bold text-slate-500 mb-1">Status Barang</span>
+                            ${isCancelled
+                                ? '<span class="inline-block w-full text-center text-xs font-bold px-2.5 py-2 rounded-xl bg-rose-100 text-rose-700 border border-rose-200">Dibatalkan</span>'
+                                : `<select aria-label="Status Barang ${safeId}" onchange="updateLoanStatus('${safeId}', this.value)" ${!canEditStatusAll ? 'disabled' : ''} class="w-full text-xs font-semibold border rounded-xl px-2.5 py-2 disabled:opacity-75 ${statusCls}">${statusOptionsHtml}</select>`
+                            }
+                        </div>
+                    </div>
+
+                    ${canMarkDoneSelf ? `<button type="button" onclick="updateLoanStatus('${safeId}', 'Selesai!')" class="jc-touch-btn w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"><i class="fa-solid fa-check"></i> Tandai Barang Selesai Dipakai!</button>` : ''}
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                        <label class="inline-flex items-center gap-2 text-xs font-bold ${loan.warehouseAcc ? 'text-emerald-700' : 'text-slate-600'} ${canCheckWarehouse ? 'cursor-pointer' : 'opacity-70'}">
+                            <input type="checkbox" ${loan.warehouseAcc ? 'checked' : ''} ${!canCheckWarehouse ? 'disabled' : ''} onchange="toggleLoanWarehouseAcc('${safeId}', this.checked)" class="w-4 h-4 rounded text-emerald-600">
+                            <span>${loan.warehouseAcc ? `ACC Gudang ✓ (${escHtml(loan.warehouseAccBy || 'Gudang')})` : (loan.status === 'Selesai!' ? 'Centang ACC Gudang' : 'ACC Gudang (tunggu Selesai!)')}</span>
+                        </label>
+                        ${(loan.status === 'Selesai!' && loan.warehouseAcc && loan.returnedAt)
+                            ? `<span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-200 px-2 py-1 rounded-lg"><i class="fa-solid fa-calendar-check"></i> ${escHtml(formatDayDateTimeShortID(loan.returnedAt))}</span>`
+                            : ''
+                        }
+                    </div>
+                </article>
+            `;
+        }).join('');
+    }
+}
+
+function openNewLoanModal() {
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+    if (!perms.canRequestLoan) {
+        showToast('Akses ditolak: Anda tidak dapat mengajukan peminjaman produk.', 'error');
+        return;
+    }
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    document.getElementById('loan-date').value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    document.getElementById('loan-time').value = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    document.getElementById('loan-borrower').value = currentUser.name || '';
+    document.getElementById('loan-product').value = '';
+    document.getElementById('loan-purpose').value = '';
+    toggleModal('modal-loan');
+}
+
+function handleAddProductLoan(e) {
+    e.preventDefault();
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+    if (!perms.canRequestLoan) {
+        showToast('Akses ditolak untuk mengajukan peminjaman produk.', 'error');
+        return;
+    }
+
+    const dateVal = document.getElementById('loan-date').value || todayStr;
+    const timeVal = document.getElementById('loan-time').value || '09:00';
+    const productName = document.getElementById('loan-product').value.trim();
+    const borrower = document.getElementById('loan-borrower').value.trim();
+    const division = document.getElementById('loan-division').value;
+    const purpose = document.getElementById('loan-purpose').value.trim();
+
+    const newId = 'PJM-' + String(productLoans.length + 1).padStart(4, '0');
+    const newLoan = {
+        id: newId,
+        dateISO: dateVal,
+        borrowTime: `${dateVal}T${timeVal}:00`,
+        productName,
+        borrower,
+        creatorEmail: currentUser.email,
+        purpose,
+        division,
+        leaderAcc: 'Menunggu',
+        leaderAccBy: '',
+        status: 'Booking',
+        warehouseAcc: false,
+        warehouseAccBy: '',
+        returnedAt: ''
+    };
+    productLoans.unshift(newLoan);
+
+    if (IS_GAS_ENV) {
+        runGas('saveProductLoanToSheet', [newLoan], res => {
+            if (res && res.success && res.id) {
+                newLoan.id = res.id;
+                renderProductLoansTable();
+                renderDashboardLoanApprovals();
+                renderWebmasterHistory();
+            }
+        });
+    }
+
+    e.target.reset();
+    toggleModal('modal-loan');
+    renderProductLoansTable();
+    renderDashboardLoanApprovals();
+    renderWebmasterHistory();
+    updateDashboardStats();
+    showToast(`Pengajuan peminjaman ${newId} berhasil dikirim (menunggu ACC Kapten/Kepala Divisi)!`, 'success');
+}
+
+function updateLoanLeaderAcc(loanId, decision) {
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+    if (!perms.canAccLoanLeader) {
+        showToast('Hanya Kapten Tim atau Kepala Divisi yang dapat mengubah ACC ini.', 'error');
+        renderProductLoansTable();
+        return;
+    }
+    const loan = productLoans.find(l => String(l.id) === String(loanId));
+    if (!loan) return;
+    if (loan.status === 'Selesai!' && loan.warehouseAcc) {
+        showToast('Barang sudah dikembalikan & di-ACC gudang.', 'info');
+        renderProductLoansTable();
+        return;
+    }
+    loan.leaderAcc = decision;
+    loan.leaderAccBy = decision === 'Menunggu' ? '' : currentUser.name;
+
+    if (IS_GAS_ENV) {
+        runGas('updateProductLoanLeaderAcc', [loanId, decision]);
+    }
+
+    renderProductLoansTable();
+    renderDashboardLoanApprovals();
+    renderWebmasterHistory();
+    updateDashboardStats();
+    showToast(
+        decision === 'Ya' ? `Peminjaman ${loanId} disetujui (ACC: Ya)!` :
+        (decision === 'Cancel' ? `Peminjaman ${loanId} dibatalkan (Cancel).` : `Status ACC ${loanId} dikembalikan ke Menunggu.`),
+        decision === 'Ya' ? 'success' : (decision === 'Cancel' ? 'error' : 'info')
+    );
+}
+
+function updateLoanStatus(loanId, newStatus) {
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+    const loan = productLoans.find(l => String(l.id) === String(loanId));
+    if (!loan) return;
+    const isBorrowerSelf = currentUser && loan.creatorEmail && loan.creatorEmail.toLowerCase() === currentUser.email.toLowerCase();
+    const canProceed = perms.canManageLoanStatus || (isBorrowerSelf && newStatus === 'Selesai!');
+    if (!canProceed) {
+        showToast('Status peminjaman dikelola oleh Admin Gudang / Web Admin.', 'error');
+        renderProductLoansTable();
+        return;
+    }
+    if (loan.leaderAcc === 'Cancel' || (loan.status === 'Selesai!' && loan.warehouseAcc)) {
+        renderProductLoansTable();
+        return;
+    }
+
+    loan.status = newStatus;
+    if (newStatus !== 'Selesai!') {
+        loan.warehouseAcc = false;
+        loan.warehouseAccBy = '';
+        loan.returnedAt = '';
+    }
+
+    if (IS_GAS_ENV) {
+        runGas('updateProductLoanStatus', [loanId, newStatus]);
+    }
+
+    renderProductLoansTable();
+    renderWebmasterHistory();
+    updateDashboardStats();
+    showToast(`Status peminjaman ${loanId} diperbarui menjadi "${newStatus}".`, 'info');
+}
+
+function toggleLoanWarehouseAcc(loanId, isChecked) {
+    const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+    if (!perms.canAccLoanWarehouse) {
+        showToast('Hanya Admin Gudang (atau Webmaster) yang dapat mencentang ACC kembali ke gudang.', 'error');
+        renderProductLoansTable();
+        return;
+    }
+    const loan = productLoans.find(l => String(l.id) === String(loanId));
+    if (!loan) return;
+    if (loan.status !== 'Selesai!' || loan.leaderAcc === 'Cancel') {
+        showToast('ACC Admin Gudang hanya aktif setelah barang berstatus "Selesai!".', 'error');
+        renderProductLoansTable();
+        return;
+    }
+
+    loan.warehouseAcc = Boolean(isChecked);
+    loan.warehouseAccBy = loan.warehouseAcc ? currentUser.name : '';
+    loan.returnedAt = loan.warehouseAcc ? getNowTimestampISO() : '';
+
+    if (IS_GAS_ENV) {
+        runGas('updateProductLoanWarehouseAcc', [loanId, loan.warehouseAcc], res => {
+            if (res && res.success && res.returnedAt !== undefined) {
+                loan.returnedAt = res.returnedAt;
+                renderProductLoansTable();
+                renderWebmasterHistory();
+            }
+        });
+    }
+
+    renderProductLoansTable();
+    renderWebmasterHistory();
+    updateDashboardStats();
+    showToast(
+        loan.warehouseAcc
+            ? `Barang ${loanId} telah di-ACC kembali ke gudang! Waktu pengembalian tercatat otomatis.`
+            : `ACC pengembalian gudang ${loanId} dibatalkan.`,
+        loan.warehouseAcc ? 'success' : 'info'
+    );
+}
+
+// --- 14. MODUL DASHBOARD WEBMASTER ---
+function renderWebmasterUsers() {
+    const tbody = document.getElementById('wm-users-tbody');
+    if (!tbody) return;
+
+    tbody.innerHTML = registeredUsers.map((u, idx) => {
+        const roleInfo = ROLE_PERMISSIONS[u.role] || ROLE_PERMISSIONS.GUEST;
+        const isSelf = currentUser && u.email.toLowerCase() === currentUser.email.toLowerCase();
+        const pwBadge = u.role === 'GUEST'
+            ? '<span class="inline-block mt-1 text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">Tanpa Password</span>'
+            : (u.isDefaultPassword
+                ? '<span class="inline-block mt-1 text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200"><i class="fa-solid fa-triangle-exclamation mr-0.5"></i>Default PW</span>'
+                : '<span class="inline-block mt-1 text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200"><i class="fa-solid fa-lock mr-0.5"></i>Password Aktif</span>');
+        return `
+            <tr class="hover:bg-slate-50/80 transition-colors">
+                <td class="py-3.5 px-4 font-bold text-xs text-slate-900">
+                    <div>${escHtml(u.name)}</div>
+                    ${pwBadge}
+                </td>
+                <td class="py-3.5 px-4 text-xs text-slate-600">${escHtml(u.email)}</td>
+                <td class="py-3.5 px-4 text-xs text-slate-600">${escHtml(u.wa || '-')}</td>
+                <td class="py-3.5 px-4">
+                    <select onchange="updateUserRoleByWebmaster(${idx}, this.value)" class="text-xs font-bold border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500">
+                        ${Object.keys(ROLE_PERMISSIONS).map(rKey => `<option value="${rKey}" ${u.role === rKey ? 'selected' : ''}>${ROLE_PERMISSIONS[rKey].label}</option>`).join('')}
+                    </select>
+                </td>
+                <td class="py-3.5 px-4 text-xs text-slate-500">${escHtml(roleInfo.summary)}</td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                    <button type="button" onclick="openEditUserModal(${idx})" title="Edit Nama, No. WhatsApp & Role" class="px-2.5 py-1 text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg mr-1"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit</button>
+                    ${u.role !== 'GUEST' ? `<button type="button" onclick="resetUserPasswordByWebmasterUI(${idx})" title="Reset Password ke Default (12345678)" class="px-2 py-1 text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg mr-1"><i class="fa-solid fa-key"></i> Reset PW</button>` : ''}
+                    <button type="button" onclick="switchToUserAccount(${idx})" title="Uji Login sebagai Akun Ini" class="px-2.5 py-1 text-[11px] font-semibold bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg mr-1">Uji Login</button>
+                    ${(!isSelf && u.email !== 'webmaster@kantor.id') ? `<button aria-label="Hapus User" type="button" onclick="deleteWebmasterUser(${idx})" title="Hapus User" class="jc-touch-btn p-2.5 text-slate-500 hover:text-rose-600 rounded-lg"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function resetUserPasswordByWebmasterUI(idx) {
+    if (currentUser.role !== 'WEBMASTER') return;
+    const u = registeredUsers[idx];
+    if (!u || u.role === 'GUEST') return;
+    if (!window.confirm(`Reset password akun ${u.name} (${u.email}) kembali ke default "12345678"?`)) return;
+
+    u.isDefaultPassword = true;
+    localPasswords[u.email.toLowerCase()] = DEFAULT_USER_PASSWORD;
+    if (currentUser.email.toLowerCase() === u.email.toLowerCase()) {
+        currentUser.isDefaultPassword = true;
+        applyRolePermissions();
+    }
+    if (IS_GAS_ENV) {
+        runGas('resetUserPasswordByWebmaster', [u.email]);
+    }
+    renderWebmasterUsers();
+    showToast(`Password ${u.name} direset ke default (12345678).`, 'info');
+}
+
+function openEditUserModal(idx) {
+    if (currentUser.role !== 'WEBMASTER') return;
+    const u = registeredUsers[idx];
+    if (!u) return;
+
+    document.getElementById('wm-edit-user-idx').value = idx;
+    document.getElementById('wm-edit-user-email').value = u.email;
+    document.getElementById('wm-edit-user-name').value = u.name || '';
+    document.getElementById('wm-edit-user-wa').value = u.wa || '';
+
+    const roleSelect = document.getElementById('wm-edit-user-role');
+    roleSelect.innerHTML = Object.keys(ROLE_PERMISSIONS)
+        .map(rKey => `<option value="${rKey}" ${u.role === rKey ? 'selected' : ''}>${ROLE_PERMISSIONS[rKey].label}</option>`)
+        .join('');
+
+    toggleModal('modal-wm-edit-user');
+}
+
+function handleSaveEditedUser(e) {
+    e.preventDefault();
+    if (currentUser.role !== 'WEBMASTER') return;
+
+    const idx = Number(document.getElementById('wm-edit-user-idx').value);
+    const u = registeredUsers[idx];
+    if (!u) return;
+
+    const newName = document.getElementById('wm-edit-user-name').value.trim();
+    const newWa = document.getElementById('wm-edit-user-wa').value.trim();
+    const newRole = document.getElementById('wm-edit-user-role').value;
+    if (!newName) return;
+
+    u.name = newName;
+    u.wa = newWa;
+    u.role = newRole;
+
+    // Jika mengedit akun yang sedang aktif, sinkronkan profil sidebar & header
+    if (currentUser.email.toLowerCase() === u.email.toLowerCase()) {
+        currentUser = { ...u };
+        applyRolePermissions();
+    }
+
+    if (IS_GAS_ENV) {
+        runGas('updateUserProfileInSheet', [u.email, { name: newName, wa: newWa, role: newRole }]);
+    }
+
+    toggleModal('modal-wm-edit-user');
+    renderWebmasterUsers();
+    renderDesignTable();
+    showToast(`Data user ${newName} berhasil diperbarui!`, 'success');
+}
+
+function handleAddWebmasterUser(e) {
+    e.preventDefault();
+    if (currentUser.role !== 'WEBMASTER') return;
+
+    const name = document.getElementById('wm-user-name').value.trim();
+    const email = document.getElementById('wm-user-email').value.trim().toLowerCase();
+    const wa = document.getElementById('wm-user-wa').value.trim();
+    const role = document.getElementById('wm-user-role').value;
+
+    if (registeredUsers.some(u => u.email.toLowerCase() === email)) {
+        showToast('Email tersebut sudah terdaftar.', 'error');
+        return;
+    }
+
+    const newUser = { name, email, wa, role, isDefaultPassword: role !== 'GUEST' };
+    registeredUsers.push(newUser);
+    if (IS_GAS_ENV) {
+        runGas('addUserByWebmaster', [newUser]);
+    }
+    e.target.reset();
+    renderWebmasterUsers();
+    updateDashboardStats();
+    showToast(`User ${name} (${ROLE_PERMISSIONS[role].label}) berhasil ditambahkan!`, 'success');
+}
+
+function updateUserRoleByWebmaster(idx, newRole) {
+    if (currentUser.role !== 'WEBMASTER') return;
+    registeredUsers[idx].role = newRole;
+    if (IS_GAS_ENV) {
+        runGas('updateUserRoleInSheet', [registeredUsers[idx].email, newRole]);
+    }
+    renderWebmasterUsers();
+    showToast(`Role ${registeredUsers[idx].name} diubah menjadi ${ROLE_PERMISSIONS[newRole].label}`, 'info');
+}
+
+function switchToUserAccount(idx) {
+    currentUser = { ...registeredUsers[idx] };
+    applyRolePermissions();
+    switchTab('dashboard');
+    renderAll();
+    showToast(`Beralih ke akun: ${currentUser.name} (${ROLE_PERMISSIONS[currentUser.role].label})`, 'success');
+}
+
+function deleteWebmasterUser(idx) {
+    const removed = registeredUsers.splice(idx, 1)[0];
+    if (IS_GAS_ENV && removed) {
+        runGas('deleteUserInSheet', [removed.email]);
+    }
+    renderWebmasterUsers();
+    updateDashboardStats();
+    showToast(`User ${removed.name} dihapus dari daftar akses.`, 'info');
+}
+
+// --- 14B. WEBMASTER: HISTORI SEMUA MODUL & CETAK LAPORAN ---
+function getUnifiedModuleHistory() {
+    const records = [];
+
+    designOrders.forEach(o => {
+        records.push({
+            dateISO: o.dateISO || todayStr,
+            moduleKey: 'DESIGN',
+            moduleLabel: 'Job Tracker V.2.0',
+            badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+            refId: o.id,
+            title: `${o.produk} (${o.stores.join(', ')})`,
+            detail: `${o.jenis} • Deadline: ${formatShortDeadlineID(o.deadline)}${o.isUrgent ? ' • [URGENT]' : ''}${o.revisionCount ? ` • Rev ${o.revisionCount}x` : ''}`,
+            actor: `${o.creatorName} → PIC: ${o.pic}`,
+            status: o.accAdmin ? `${o.status} (ACC)` : o.status
+        });
+    });
+
+    studioBookings.forEach(s => {
+        records.push({
+            dateISO: s.date || todayStr,
+            moduleKey: 'STUDIO',
+            moduleLabel: 'Jadwal Studio Foto',
+            badgeClass: 'bg-brand-50 text-brand-800 border-brand-200',
+            refId: `STD-${s.id}`,
+            title: s.keperluan,
+            detail: `Jam ${s.startTime} - ${s.endTime} • Divisi: ${s.divisi}${s.peralatan ? ` • Alat: ${s.peralatan}` : ''}`,
+            actor: s.user,
+            status: s.status
+        });
+    });
+
+    meetingBookings.forEach(m => {
+        records.push({
+            dateISO: m.date || todayStr,
+            moduleKey: 'MEETING',
+            moduleLabel: 'Jadwal Ruang Meeting',
+            badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+            refId: `MTG-${m.id}`,
+            title: m.agenda,
+            detail: `${m.room} • Jam ${m.startTime} - ${m.endTime} • Divisi: ${m.divisi}`,
+            actor: m.user,
+            status: m.status
+        });
+    });
+
+    announcements.forEach(a => {
+        records.push({
+            dateISO: a.dateISO || todayStr,
+            moduleKey: 'ANNOUNCEMENT',
+            moduleLabel: 'Pengumuman Kantor',
+            badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+            refId: `ANN-${a.id}`,
+            title: a.title,
+            detail: `${a.category} • ${a.content}`,
+            actor: a.author,
+            status: 'Terbit'
+        });
+    });
+
+    jobVacancies.forEach(j => {
+        records.push({
+            dateISO: j.dateISO || todayStr,
+            moduleKey: 'JOB',
+            moduleLabel: 'Info Lowongan Kerja',
+            badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+            refId: `JOB-${j.id}`,
+            title: `${j.title} (${j.dept})`,
+            detail: `${j.type} • ${j.desc}`,
+            actor: j.author,
+            status: 'Aktif'
+        });
+    });
+
+    products.forEach(p => {
+        records.push({
+            dateISO: p.dateISO || todayStr,
+            moduleKey: 'PRODUCT',
+            moduleLabel: 'Product Knowledge',
+            badgeClass: 'bg-purple-50 text-purple-800 border-purple-200',
+            refId: p.sku,
+            title: p.name,
+            detail: `${p.category} • ${p.usp}`,
+            actor: p.creatorEmail || 'Tim Produk',
+            status: `${p.specs.length} Spesifikasi`
+        });
+    });
+
+    productLoans.forEach(l => {
+        records.push({
+            dateISO: l.dateISO || todayStr,
+            moduleKey: 'LOAN',
+            moduleLabel: 'Peminjaman Produk',
+            badgeClass: 'bg-teal-50 text-teal-800 border-teal-200',
+            refId: l.id,
+            title: `${l.productName} (${l.division})`,
+            detail: `Pinjam: ${formatDayDateTimeShortID(l.borrowTime || l.dateISO)} • Keperluan: ${l.purpose} • ACC Kepala: ${l.leaderAcc || 'Menunggu'}${l.returnedAt ? ` • Kembali: ${formatDayDateTimeShortID(l.returnedAt)}` : ''}`,
+            actor: l.borrower,
+            status: (l.status === 'Selesai!' && l.warehouseAcc) ? 'Selesai! (ACC Gudang)' : (l.leaderAcc === 'Cancel' ? 'Cancel (Kepala)' : l.status)
+        });
+    });
+
+    return records.sort((a, b) => b.dateISO.localeCompare(a.dateISO));
+}
+
+let wmHistoryFilterInitialized = false;
+
+function populateWebmasterHistoryYears(resetToLatest = false) {
+    const yearSelect = document.getElementById('wm-filter-year');
+    const monthSelect = document.getElementById('wm-filter-month');
+    if (!yearSelect) return;
+
+    const prevYear = yearSelect.value || 'ALL';
+    const historyItems = getUnifiedModuleHistory();
+    const yearsSet = new Set([currentYearStr, '2025', '2024']);
+    const yearMonths = [];
+
+    historyItems.forEach(r => {
+        if (r.dateISO && /^\d{4}-\d{2}/.test(r.dateISO)) {
+            yearsSet.add(r.dateISO.substring(0, 4));
+            yearMonths.push(r.dateISO.substring(0, 7));
+        }
+    });
+
+    const sortedYears = Array.from(yearsSet).sort((a, b) => b.localeCompare(a));
+    yearSelect.innerHTML = '<option value="ALL">Semua Tahun</option>' +
+        sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+
+    if (!wmHistoryFilterInitialized || resetToLatest) {
+        let latestYear = currentYearStr;
+        let latestMonth = currentMonthStr;
+        if (yearMonths.length > 0) {
+            yearMonths.sort((a, b) => b.localeCompare(a));
+            const newestYM = yearMonths[0];
+            latestYear = newestYM.substring(0, 4);
+            latestMonth = newestYM.substring(5, 7);
+        }
+        yearSelect.value = latestYear;
+        if (monthSelect) monthSelect.value = latestMonth;
+        wmHistoryFilterInitialized = true;
+    } else {
+        yearSelect.value = prevYear;
+    }
+}
+
+function renderWebmasterHistory() {
+    const tbody = document.getElementById('wm-history-tbody');
+    if (!tbody) return;
+
+    const moduleVal = document.getElementById('wm-filter-module').value;
+    const yearVal = document.getElementById('wm-filter-year').value;
+    const monthVal = document.getElementById('wm-filter-month').value;
+    const searchVal = document.getElementById('wm-filter-search').value.toLowerCase().trim();
+
+    const allHistory = getUnifiedModuleHistory();
+    const filtered = allHistory.filter(item => {
+        const iYear = item.dateISO ? item.dateISO.substring(0, 4) : '';
+        const iMonth = item.dateISO ? item.dateISO.substring(5, 7) : '';
+        const matchModule = moduleVal === 'ALL' || item.moduleKey === moduleVal;
+        const matchYear = yearVal === 'ALL' || iYear === yearVal;
+        const matchMonth = monthVal === 'ALL' || iMonth === monthVal;
+        const matchSearch = !searchVal ||
+            item.title.toLowerCase().includes(searchVal) ||
+            item.detail.toLowerCase().includes(searchVal) ||
+            item.actor.toLowerCase().includes(searchVal) ||
+            item.refId.toLowerCase().includes(searchVal);
+        return matchModule && matchYear && matchMonth && matchSearch;
+    });
+
+    // Update ringkasan angka
+    document.getElementById('wm-hist-total').textContent = filtered.length;
+    document.getElementById('wm-hist-design').textContent = filtered.filter(i => i.moduleKey === 'DESIGN').length;
+    document.getElementById('wm-hist-studio').textContent = filtered.filter(i => i.moduleKey === 'STUDIO').length;
+    document.getElementById('wm-hist-meeting').textContent = filtered.filter(i => i.moduleKey === 'MEETING').length;
+    document.getElementById('wm-hist-other').textContent = filtered.filter(i => ['ANNOUNCEMENT', 'JOB', 'PRODUCT', 'LOAN'].includes(i.moduleKey)).length;
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-xs text-slate-500">Tidak ada data histori yang cocok dengan filter laporan.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = filtered.map((item, idx) => `
+        <tr class="hover:bg-slate-50/80 transition-colors align-top">
+            <td class="py-3 px-4 text-center font-semibold text-slate-500">${idx + 1}</td>
+            <td class="py-3 px-4 whitespace-nowrap font-semibold text-slate-800">${formatDateID(item.dateISO)}</td>
+            <td class="py-3 px-4 whitespace-nowrap">
+                <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-md border ${item.badgeClass}">${item.moduleLabel}</span>
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap font-bold text-slate-700">${item.refId}</td>
+            <td class="py-3 px-4 max-w-md">
+                <p class="font-bold text-slate-900">${item.title}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">${item.detail}</p>
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap text-slate-700 font-medium">${item.actor}</td>
+            <td class="py-3 px-4 whitespace-nowrap">
+                <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800">${item.status}</span>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function printWebmasterReport() {
+    if (currentUser.role !== 'WEBMASTER') {
+        showToast('Hanya Webmaster yang dapat mencetak laporan gabungan.', 'error');
+        return;
+    }
+
+    const modSelect = document.getElementById('wm-filter-module');
+    const yearVal = document.getElementById('wm-filter-year').value;
+    const monthSelect = document.getElementById('wm-filter-month');
+    const monthVal = monthSelect.value;
+
+    let periodLabel = 'Semua Periode';
+    if (yearVal !== 'ALL' && monthVal !== 'ALL') {
+        periodLabel = `${monthSelect.options[monthSelect.selectedIndex].text} ${yearVal}`;
+    } else if (yearVal !== 'ALL') {
+        periodLabel = `Tahun ${yearVal}`;
+    } else if (monthVal !== 'ALL') {
+        periodLabel = `Bulan ${monthSelect.options[monthSelect.selectedIndex].text} (Semua Tahun)`;
+    }
+
+    const nowStr = new Date().toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+
+    document.getElementById('print-report-by').textContent = `${currentUser.name} (${currentUser.email})`;
+    document.getElementById('print-report-time').textContent = `${nowStr} WIB`;
+    document.getElementById('print-report-module').textContent = modSelect.options[modSelect.selectedIndex].text;
+    document.getElementById('print-report-period').textContent = periodLabel;
+
+    window.print();
+}
+
+// --- 15. TOAST NOTIFICATION ---
+function showToast(message, type = 'info') {
+    const container = document.getElementById('toast-container');
+    const toast = document.createElement('div');
+    
+    const colors = {
+        success: 'bg-slate-900 text-white border-l-4 border-emerald-400',
+        error: 'bg-rose-950 text-white border-l-4 border-rose-500',
+        info: 'bg-slate-900 text-white border-l-4 border-brand-400'
+    };
+
+    const icons = {
+        success: 'fa-circle-check text-emerald-400',
+        error: 'fa-circle-exclamation text-rose-400',
+        info: 'fa-circle-info text-brand-400'
+    };
+
+    toast.className = `${colors[type]} px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center gap-3 pointer-events-auto fade-in`;
+    toast.innerHTML = `<i class="fa-solid ${icons[type]} text-sm"></i><span>${message}</span>`;
+
+    container.appendChild(toast);
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+    }, 3200);
+}

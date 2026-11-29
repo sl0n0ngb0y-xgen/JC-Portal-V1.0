@@ -1,7 +1,11 @@
 // Service Worker ringan (Network-First) agar JC PORTAL bisa di-install sebagai PWA di Android & iOS
-const CACHE_NAME = 'jc-portal-v2.1-shell';
+const CACHE_NAME = 'jc-portal-v2.2-shell';
 const PRECACHE_ASSETS = [
   '/manifest.webmanifest',
+  '/styles.css',
+  '/supabase-config.js',
+  '/supabase-adapter.js',
+  '/app.js',
   '/icon-192.png',
   '/icon-512.png',
   '/apple-touch-icon.png',
