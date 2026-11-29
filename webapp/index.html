@@ -2,9 +2,15 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#4f46e5">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="JC PORTAL">
     <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <title>JC PORTAL V.2.0 — Real-Time Workspace & Creative Hub</title>
     <!-- Supabase JS v2 + Adapter Real-Time -->
@@ -354,6 +360,10 @@
                             <p id="sidebar-user-role" class="text-[11px] text-emerald-400 truncate font-medium">Super Admin</p>
                         </div>
                     </div>
+                    <button id="btn-sidebar-install-pwa" onclick="triggerPwaInstall()" class="hidden w-full py-1.5 px-2.5 bg-brand-600/90 hover:bg-brand-600 text-white border border-brand-500/40 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-mobile-screen-button text-[11px]"></i>
+                        <span>Install App di HP</span>
+                    </button>
                     <button id="btn-sidebar-change-pw" onclick="openChangePasswordModal(false)" class="w-full py-1.5 px-2.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5">
                         <i class="fa-solid fa-key text-[11px]"></i>
                         <span>Ganti Password</span>
@@ -382,6 +392,12 @@
                 </div>
 
                 <div class="flex items-center gap-2 sm:gap-3">
+                    <!-- Tombol Install PWA (Android / iPhone / Desktop) -->
+                    <button onclick="triggerPwaInstall()" id="btn-install-pwa" title="Install JC PORTAL sebagai Aplikasi di HP/Desktop" class="hidden inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white px-3 py-1.5 rounded-full text-[11px] font-bold shadow-xs transition-colors">
+                        <i class="fa-solid fa-download text-[10px]"></i>
+                        <span id="install-pwa-label">Install App</span>
+                    </button>
+
                     <!-- Status Koneksi Google Sheets & Tombol Sinkronisasi -->
                     <button onclick="syncFromGoogleSheets(true)" id="btn-gas-sync" title="Sinkronkan data real-time dari Google Sheets" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border border-slate-200 px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-colors">
                         <span id="gas-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
@@ -2025,6 +2041,41 @@
         </div>
     </div>
 
+    <!-- Modal: Panduan Install Aplikasi di iPhone / iPad (Safari iOS) -->
+    <div id="modal-ios-install" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full overflow-hidden fade-in">
+            <div class="p-5 bg-gradient-to-r from-brand-600 to-slate-900 text-white flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <img src="/apple-touch-icon.png" alt="JC PORTAL" class="w-10 h-10 rounded-xl shadow-md">
+                    <div>
+                        <h3 class="text-sm font-extrabold">Install JC PORTAL di iPhone</h3>
+                        <p class="text-[11px] text-indigo-200">Tampil full-screen seperti aplikasi asli</p>
+                    </div>
+                </div>
+                <button type="button" onclick="toggleModal('modal-ios-install')" class="text-white/80 hover:text-white">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-3.5 text-xs text-slate-700">
+                <div class="flex items-start gap-3">
+                    <span class="w-6 h-6 rounded-full bg-brand-100 text-brand-700 font-extrabold flex items-center justify-center shrink-0">1</span>
+                    <p>Buka link ini di browser <strong>Safari</strong> iPhone/iPad Anda.</p>
+                </div>
+                <div class="flex items-start gap-3">
+                    <span class="w-6 h-6 rounded-full bg-brand-100 text-brand-700 font-extrabold flex items-center justify-center shrink-0">2</span>
+                    <p>Ketuk ikon <strong>Share</strong> (<i class="fa-solid fa-arrow-up-from-bracket text-brand-600"></i>) di bagian bawah layar Safari.</p>
+                </div>
+                <div class="flex items-start gap-3">
+                    <span class="w-6 h-6 rounded-full bg-brand-100 text-brand-700 font-extrabold flex items-center justify-center shrink-0">3</span>
+                    <p>Pilih <strong>"Add to Home Screen"</strong> (Tambah ke Layar Utama) lalu ketuk <strong>Add</strong>.</p>
+                </div>
+                <button type="button" onclick="toggleModal('modal-ios-install')" class="w-full mt-2 py-2.5 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-xl text-xs transition-colors">
+                    Mengerti
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- ===================================================================== -->
     <!-- JAVASCRIPT APPLICATION LOGIC                                          -->
     <!-- ===================================================================== -->
@@ -3009,7 +3060,64 @@
             if ('serviceWorker' in navigator) {
                 navigator.serviceWorker.register('/sw.js').catch(() => {});
             }
+            initPwaInstallSupport();
         });
+
+        // --- PWA INSTALL HANDLER (ANDROID CHROME & IPHONE SAFARI) ---
+        let deferredPwaPrompt = null;
+        let isIosBrowser = false;
+
+        function isRunningStandalonePwa() {
+            return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        }
+
+        function setPwaInstallButtonsVisible(visible, labelText) {
+            const topBtn = document.getElementById('btn-install-pwa');
+            const topLbl = document.getElementById('install-pwa-label');
+            const sideBtn = document.getElementById('btn-sidebar-install-pwa');
+            if (topBtn) topBtn.classList.toggle('hidden', !visible);
+            if (sideBtn) sideBtn.classList.toggle('hidden', !visible);
+            if (topLbl && labelText) topLbl.textContent = labelText;
+        }
+
+        function initPwaInstallSupport() {
+            if (isRunningStandalonePwa()) {
+                setPwaInstallButtonsVisible(false);
+                return;
+            }
+            const ua = navigator.userAgent || '';
+            isIosBrowser = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            if (isIosBrowser) {
+                setPwaInstallButtonsVisible(true, 'Install iPhone');
+            }
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredPwaPrompt = e;
+                setPwaInstallButtonsVisible(true, 'Install App');
+            });
+            window.addEventListener('appinstalled', () => {
+                deferredPwaPrompt = null;
+                setPwaInstallButtonsVisible(false);
+                showToast('JC PORTAL berhasil di-install ke perangkat Anda!', 'success');
+            });
+        }
+
+        async function triggerPwaInstall() {
+            if (deferredPwaPrompt) {
+                deferredPwaPrompt.prompt();
+                const choice = await deferredPwaPrompt.userChoice;
+                if (choice && choice.outcome === 'accepted') {
+                    setPwaInstallButtonsVisible(false);
+                }
+                deferredPwaPrompt = null;
+                return;
+            }
+            if (isIosBrowser) {
+                toggleModal('modal-ios-install');
+                return;
+            }
+            showToast('Buka menu browser (⋮) lalu pilih "Install app" / "Add to Home screen".', 'info');
+        }
 
         function renderAll() {
             renderAnnouncements();
