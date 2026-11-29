@@ -188,6 +188,14 @@
                     <span id="badge-loan-count" class="bg-teal-500/20 text-teal-300 text-xs font-semibold px-2 py-0.5 rounded-full">0</span>
                 </button>
 
+                <button onclick="switchTab('leave')" id="nav-leave" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/70 hover:text-white transition-all">
+                    <div class="flex items-center gap-3">
+                        <i class="fa-solid fa-calendar-check w-5 text-center"></i>
+                        <span>Pengajuan Cuti</span>
+                    </div>
+                    <span id="badge-leave-count" class="bg-purple-500/20 text-purple-300 text-xs font-semibold px-2 py-0.5 rounded-full">0</span>
+                </button>
+
                 <button onclick="switchTab('helper')" id="nav-helper" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/70 hover:text-white transition-all">
                     <div class="flex items-center gap-3">
                         <i class="fa-solid fa-robot w-5 text-center"></i>
@@ -366,6 +374,17 @@
                                 <i class="fa-solid fa-boxes-packing"></i>
                             </div>
                         </button>
+
+                        <button type="button" id="quick-card-leave" onclick="switchTab('leave')" class="text-left w-full cursor-pointer bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-purple-400 hover:shadow-md transition-all flex items-center justify-between group">
+                            <div>
+                                <p id="quick-card-leave-badge" class="text-[11px] font-bold uppercase tracking-wider text-purple-600">HRD • Cuti</p>
+                                <h3 class="text-base font-extrabold text-slate-900 mt-1 group-hover:text-purple-600 transition-colors">Pengajuan Cuti</h3>
+                                <p class="text-xs text-slate-500 mt-1">Sisa cuti: <span id="stat-leave-remaining" class="font-bold text-slate-800">12</span> / 12 hari</p>
+                            </div>
+                            <div class="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-xl group-hover:scale-105 transition-transform">
+                                <i class="fa-solid fa-calendar-check"></i>
+                            </div>
+                        </button>
                     </div>
 
                     <!-- Urgent Banner Alert -->
@@ -401,6 +420,27 @@
                             </button>
                         </div>
                         <div id="dashboard-loan-approval-list" class="p-4 sm:p-5 divide-y divide-slate-100">
+                            <!-- Diisi via JS -->
+                        </div>
+                    </div>
+
+                    <!-- Panel Persetujuan Cuti Karyawan (Khusus Kapten Tim / Kepala Divisi / HRD) -->
+                    <div id="dashboard-leave-approval-panel" class="hidden bg-white rounded-2xl border-2 border-purple-300 border-t-4 border-t-purple-600 shadow-sm overflow-hidden">
+                        <div class="p-4 sm:p-5 border-b border-purple-100 bg-gradient-to-r from-purple-50 to-white flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                                    <i class="fa-solid fa-calendar-check"></i>
+                                </div>
+                                <div>
+                                    <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Menunggu ACC Pengajuan Cuti (<span id="dash-leave-pending-count">0</span>)</h2>
+                                    <p class="text-xs text-slate-500">Persetujuan cepat Kapten Tim / Kepala Divisi &amp; HRD — kuota 12 hari/tahun baru terpotong setelah ACC HRD final.</p>
+                                </div>
+                            </div>
+                            <button type="button" onclick="switchTab('leave')" class="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors">
+                                Buka Modul Cuti <i class="fa-solid fa-arrow-right ml-1"></i>
+                            </button>
+                        </div>
+                        <div id="dashboard-leave-approval-list" class="p-4 sm:p-5 divide-y divide-slate-100">
                             <!-- Diisi via JS -->
                         </div>
                     </div>
@@ -1157,6 +1197,159 @@
                                     </tr>
                                 </thead>
                                 <tbody id="loan-tbody" class="divide-y divide-slate-200 text-sm">
+                                    <!-- Diisi via JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ========================================================= -->
+                <!-- TAB 5C: PENGAJUAN CUTI KARYAWAN (HRD RINGAN)              -->
+                <!-- ========================================================= -->
+                <section id="view-leave" class="hidden space-y-6 fade-in">
+                    <!-- 4 Kartu Rekap Cuti -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        <div class="bg-white p-4 rounded-2xl border border-purple-200/80 shadow-sm">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-purple-700">Sisa Cuti Anda</span>
+                                <span class="w-7 h-7 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center text-xs"><i class="fa-solid fa-calendar-day"></i></span>
+                            </div>
+                            <p id="leave-stat-remaining" class="text-2xl font-extrabold text-purple-700 mt-2">12 / 12</p>
+                            <p id="leave-stat-used-sub" class="text-[11px] text-slate-500 mt-0.5">Terpakai: 0 • Menunggu: 0</p>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl border border-emerald-200/80 shadow-sm">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Hak 3x / Bulan</span>
+                                <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs"><i class="fa-solid fa-award"></i></span>
+                            </div>
+                            <p id="leave-stat-special-status" class="text-base sm:text-lg font-extrabold text-emerald-700 mt-2.5">Tersedia</p>
+                            <p id="leave-stat-special-sub" class="text-[11px] text-slate-500 mt-0.5">1x per tahun (SOP baru)</p>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl border border-amber-200/80 shadow-sm">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Menunggu ACC</span>
+                                <span class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-xs"><i class="fa-solid fa-hourglass-half"></i></span>
+                            </div>
+                            <p id="leave-stat-pending" class="text-2xl font-extrabold text-amber-600 mt-2">0</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Kapten / Kepala / HRD</p>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Disetujui HRD</span>
+                                <span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center text-xs"><i class="fa-solid fa-circle-check"></i></span>
+                            </div>
+                            <p id="leave-stat-approved" class="text-2xl font-extrabold text-slate-900 mt-2">0</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Final &amp; terpotong kuota</p>
+                        </div>
+                    </div>
+
+                    <!-- Ringkasan SOP Cuti Terbaru -->
+                    <div class="bg-purple-50/70 border border-purple-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <div class="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center text-xs shrink-0 mt-0.5">
+                                <i class="fa-solid fa-scale-balanced"></i>
+                            </div>
+                            <div class="text-xs text-slate-700 leading-relaxed">
+                                <p class="font-extrabold text-purple-950">Aturan SOP Cuti Terbaru</p>
+                                <p class="mt-0.5">Jatah cuti <strong>12 hari/tahun</strong> (baru terpotong setelah <strong>ACC HRD final</strong>). Normal maksimal <strong>1 hari/bulan</strong>; karyawan dapat mengambil hingga <strong>3 hari dalam 1 bulan</strong> yang sama khusus <strong>1x saja dalam 1 tahun</strong>.</p>
+                            </div>
+                        </div>
+                        <button id="btn-new-leave" type="button" onclick="openNewLeaveModal()" class="inline-flex items-center justify-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-colors shadow-sm shrink-0">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Ajukan Cuti</span>
+                        </button>
+                    </div>
+
+                    <!-- Sub-Tab Navigasi (Rekap Kuota khusus HRD & Webmaster) -->
+                    <div id="leave-subtabs-bar" class="hidden bg-slate-200/80 p-1.5 rounded-2xl border border-slate-300/80 flex flex-wrap gap-1.5">
+                        <button type="button" id="leave-tab-list" onclick="switchLeaveSubTab('list')" class="flex-1 min-w-[160px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-900 text-white shadow-sm transition-all">
+                            <i class="fa-solid fa-list-check"></i>
+                            <span>Daftar Pengajuan Cuti</span>
+                        </button>
+                        <button type="button" id="leave-tab-quota" onclick="switchLeaveSubTab('quota')" class="flex-1 min-w-[160px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-white/70 transition-all">
+                            <i class="fa-solid fa-users-viewfinder"></i>
+                            <span>Rekap Sisa Cuti Karyawan (HRD)</span>
+                        </button>
+                    </div>
+
+                    <!-- Panel 1: Daftar Pengajuan Cuti -->
+                    <div id="leave-panel-list" class="bg-white rounded-2xl border-2 border-purple-200 border-t-4 border-t-purple-600 shadow-sm overflow-hidden">
+                        <div class="p-5 sm:p-6 border-b border-slate-200 bg-gradient-to-r from-purple-50/70 to-white flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                            <div>
+                                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                                    <i class="fa-solid fa-calendar-check text-purple-600"></i>
+                                    <span>Daftar Pengajuan &amp; Persetujuan Cuti</span>
+                                </h2>
+                                <p id="leave-privacy-subtitle" class="text-xs text-slate-500 mt-0.5">Menampilkan riwayat pengajuan cuti Anda secara privat.</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative">
+                                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-[11px]"></i>
+                                    <input aria-label="Cari pengajuan cuti" type="text" id="filter-leave-search" oninput="renderLeaveTable()" placeholder="Cari karyawan / alasan..." class="pl-8 pr-3 py-2 text-xs font-medium border border-slate-200 rounded-xl bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500 w-44 sm:w-52">
+                                </div>
+                                <select aria-label="Filter tahun cuti" id="filter-leave-year" onchange="renderLeaveView()" class="text-xs font-semibold border border-slate-200 rounded-xl px-3 py-2 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                                    <option value="2026">Tahun 2026</option>
+                                </select>
+                                <select aria-label="Filter status pengajuan cuti" id="filter-leave-status" onchange="renderLeaveTable()" class="text-xs font-semibold border border-slate-200 rounded-xl px-3 py-2 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                                    <option value="ALL">Semua Status</option>
+                                    <option value="PENDING">Menunggu ACC</option>
+                                    <option value="APPROVED">Disetujui HRD</option>
+                                    <option value="CANCEL">Ditolak / Cancel</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Tampilan Kartu Mobile (< md) -->
+                        <div id="leave-mobile-cards" class="md:hidden no-print divide-y divide-slate-200">
+                            <!-- Diisi via JS -->
+                        </div>
+
+                        <div class="hidden md:block print-show-block overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider border-b-2 border-purple-500">
+                                        <th class="py-3.5 px-4">ID &amp; Tgl Ajuan</th>
+                                        <th class="py-3.5 px-4">Karyawan &amp; Divisi</th>
+                                        <th class="py-3.5 px-4">Tanggal Cuti &amp; Durasi</th>
+                                        <th class="py-3.5 px-4">Alasan Cuti</th>
+                                        <th class="py-3.5 px-4">ACC Kapten / Kepala</th>
+                                        <th class="py-3.5 px-4">ACC HRD (Final)</th>
+                                        <th class="py-3.5 px-4 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="leave-tbody" class="divide-y divide-slate-200 text-sm">
+                                    <!-- Diisi via JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Panel 2: Rekap Sisa Cuti Karyawan (Khusus HRD & Webmaster) -->
+                    <div id="leave-panel-quota" class="hidden bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h3 class="text-base font-extrabold text-slate-900">Rekap Sisa Cuti Seluruh Karyawan</h3>
+                                <p class="text-xs text-slate-500 mt-0.5">Jatah tahunan 12 hari per karyawan (hanya pengajuan dengan ACC HRD final yang memotong kuota).</p>
+                            </div>
+                            <div class="relative">
+                                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-[11px]"></i>
+                                <input aria-label="Cari karyawan di rekap cuti" type="text" id="filter-leave-quota-search" oninput="renderLeaveQuotaSummary()" placeholder="Cari nama karyawan..." class="pl-8 pr-3 py-2 text-xs font-medium border border-slate-200 rounded-xl bg-slate-50 focus:bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500 w-52">
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider">
+                                        <th class="py-3 px-4">Karyawan &amp; Role</th>
+                                        <th class="py-3 px-4 text-center">Jatah</th>
+                                        <th class="py-3 px-4 text-center">Terpakai (ACC HRD)</th>
+                                        <th class="py-3 px-4 text-center">Menunggu ACC</th>
+                                        <th class="py-3 px-4 text-center">Sisa Cuti</th>
+                                        <th class="py-3 px-4">Hak Cuti 3x / Bulan</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="leave-quota-tbody" class="divide-y divide-slate-200 text-xs">
                                     <!-- Diisi via JS -->
                                 </tbody>
                             </table>
@@ -2102,6 +2295,48 @@
                     <button type="button" onclick="executeConfirmedDelete()" class="px-5 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-sm">Ya, Hapus</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Modal: Ajukan Cuti Karyawan (HRD) -->
+    <div id="modal-leave-add" role="dialog" aria-modal="true" aria-labelledby="modal-leave-add-title" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden fade-in">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 id="modal-leave-add-title" class="font-bold text-slate-900 text-base">Ajukan Cuti Karyawan</h3>
+                <button aria-label="Tutup dialog" type="button" onclick="toggleModal('modal-leave-add')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="form-leave-add" onsubmit="handleAddLeaveRequest(event)" class="p-6 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="leave-start-date" class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Mulai Cuti *</label>
+                        <input type="date" id="leave-start-date" required onchange="updateLeaveFormPreview()" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500">
+                    </div>
+                    <div>
+                        <label for="leave-end-date" class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Selesai Cuti *</label>
+                        <input type="date" id="leave-end-date" required onchange="updateLeaveFormPreview()" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500">
+                    </div>
+                </div>
+
+                <!-- Live SOP Validator Preview -->
+                <div id="leave-form-preview" class="p-3 rounded-xl border border-purple-200 bg-purple-50/70 text-xs text-purple-900 leading-relaxed">
+                    Pilih tanggal mulai &amp; selesai untuk melihat perhitungan jatah cuti otomatis (maks. 3 hari sesuai SOP).
+                </div>
+
+                <div>
+                    <label for="leave-division" class="block text-xs font-semibold text-slate-700 mb-1">Divisi / Tim *</label>
+                    <input type="text" id="leave-division" required placeholder="Contoh: Desain / Marketplace / Gudang / Konten" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500">
+                </div>
+
+                <div>
+                    <label for="leave-reason" class="block text-xs font-semibold text-slate-700 mb-1">Alasan / Keperluan Cuti *</label>
+                    <textarea id="leave-reason" rows="3" required placeholder="Tuliskan keperluan cuti secara singkat dan jelas..." class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"></textarea>
+                </div>
+
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="toggleModal('modal-leave-add')" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                    <button type="submit" id="btn-leave-submit" class="px-5 py-2 text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white rounded-xl shadow-sm">Kirim Pengajuan Cuti</button>
+                </div>
+            </form>
         </div>
     </div>
 

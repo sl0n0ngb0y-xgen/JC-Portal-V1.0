@@ -218,7 +218,13 @@ async function gatherContextForSender(env, sender) {
 
   const todayWib = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
 
-  const [docsRes, pkRes, loansRes, ordersRes, studioRes, meetingRes, annRes, jobsRes] = await Promise.all([
+  const isHrdOrLeader = isLeader || role === 'HRD';
+  const curYear = Number(todayWib.slice(0, 4));
+  const leavePath = isHrdOrLeader
+    ? `/rest/v1/leave_requests?leave_year=eq.${curYear}&order=start_date.desc&limit=30&select=id,employee_name,creator_email,division,start_date,end_date,days_count,reason,leader_acc,leader_acc_by,hrd_acc,hrd_acc_by`
+    : `/rest/v1/leave_requests?creator_email=eq.${encodeURIComponent(String(sender.email || '').toLowerCase())}&leave_year=eq.${curYear}&order=start_date.desc&limit=20&select=id,employee_name,division,start_date,end_date,days_count,reason,leader_acc,leader_acc_by,hrd_acc,hrd_acc_by`;
+
+  const [docsRes, pkRes, loansRes, ordersRes, studioRes, meetingRes, annRes, jobsRes, leavesRes] = await Promise.all([
     sbFetch(env, '/rest/v1/jc_helper_docs?is_active=eq.true&order=updated_at.desc&limit=20&select=title,doc_type,division,content'),
     !isAdminGudang
       ? sbFetch(env, '/rest/v1/product_knowledge?order=updated_at.desc&limit=25&select=sku,name,brand,usp,specs,faq')
@@ -234,14 +240,19 @@ async function gatherContextForSender(env, sender) {
       ? sbFetch(env, `/rest/v1/meeting_bookings?date_iso=gte.${todayWib}&status=neq.Dibatalkan&order=date_iso.asc,start_time.asc&limit=10&select=id,date_iso,start_time,end_time,room,user_name,agenda,division,status`)
       : Promise.resolve(null),
     sbFetch(env, '/rest/v1/announcements?order=created_at.desc&limit=5&select=title,category,author,time_label,content'),
-    sbFetch(env, '/rest/v1/job_vacancies?status=eq.Dibuka&order=created_at.desc&limit=5&select=title,division,job_type,location,wa_hrd')
+    sbFetch(env, '/rest/v1/job_vacancies?status=eq.Dibuka&order=created_at.desc&limit=5&select=title,division,job_type,location,wa_hrd'),
+    sbFetch(env, leavePath)
   ]);
 
   const safeJson = async r => (r && r.ok ? r.json() : []);
-  const [docs, products, loans, openOrders, studio, meeting, announcements, jobs] = await Promise.all([
+  const [docs, products, loans, openOrders, studio, meeting, announcements, jobs, leaves] = await Promise.all([
     safeJson(docsRes), safeJson(pkRes), safeJson(loansRes), safeJson(ordersRes),
-    safeJson(studioRes), safeJson(meetingRes), safeJson(annRes), safeJson(jobsRes)
+    safeJson(studioRes), safeJson(meetingRes), safeJson(annRes), safeJson(jobsRes), safeJson(leavesRes)
   ]);
+
+  const myApprovedLeaveDays = leaves
+    .filter(l => (!l.creator_email || l.creator_email.toLowerCase() === String(sender.email || '').toLowerCase()) && l.hrd_acc === 'Ya')
+    .reduce((sum, l) => sum + (Number(l.days_count) || 0), 0);
 
   return {
     todayWib,
@@ -255,7 +266,15 @@ async function gatherContextForSender(env, sender) {
     studio,
     meeting,
     announcements,
-    jobs
+    jobs,
+    leaves,
+    myLeaveSummary: {
+      year: curYear,
+      annual_quota: 12,
+      approved_used_days: myApprovedLeaveDays,
+      remaining_days: Math.max(0, 12 - myApprovedLeaveDays),
+      sop_rule: 'Jatah 12 hari/tahun (terpotong setelah ACC HRD final). Normal maks. 1 hari/bulan; boleh hingga 3 hari dalam 1 bulan khusus 1x saja dalam 1 tahun.'
+    }
   };
 }
 
@@ -484,6 +503,8 @@ export async function processJcHelperMessage(env, { phone, email, text, channel 
     sop_faq_docs: ctx.docs,
     product_knowledge: ctx.products,
     product_loans: ctx.loans,
+    my_leave_quota: ctx.myLeaveSummary,
+    leave_requests: ctx.leaves,
     active_design_orders: ctx.openOrders,
     upcoming_studio: ctx.studio,
     upcoming_meeting: ctx.meeting,

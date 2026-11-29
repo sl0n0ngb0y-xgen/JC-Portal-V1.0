@@ -205,6 +205,29 @@
     };
   }
 
+  function mapLeaveFromDb(r) {
+    return {
+      id: String(r.id || '').trim(),
+      dateISO: toJakartaDateISO(r.date_iso),
+      employeeName: String(r.employee_name || '').trim(),
+      creatorEmail: String(r.creator_email || '').trim().toLowerCase(),
+      division: String(r.division || '').trim(),
+      startDate: toJakartaDateISO(r.start_date),
+      endDate: toJakartaDateISO(r.end_date),
+      daysCount: Number(r.days_count) || 1,
+      leaveYear: Number(r.leave_year) || Number(toJakartaDateISO(r.start_date).slice(0, 4)),
+      reason: String(r.reason || '').trim(),
+      leaderAcc: String(r.leader_acc || 'Menunggu').trim(),
+      leaderAccBy: String(r.leader_acc_by || '').trim(),
+      leaderAccAt: toJakartaIsoLocal(r.leader_acc_at),
+      hrdAcc: String(r.hrd_acc || 'Menunggu').trim(),
+      hrdAccBy: String(r.hrd_acc_by || '').trim(),
+      hrdAccAt: toJakartaIsoLocal(r.hrd_acc_at),
+      hrdNotes: String(r.hrd_notes || '').trim(),
+      createdAt: toJakartaIsoLocal(r.created_at)
+    };
+  }
+
   // Paginated fetch for >1,000 design_orders rows
   async function fetchAllDesignOrders() {
     const all = [];
@@ -262,6 +285,7 @@
       job_vacancies: { mapper: mapJobFromDb, key: 'id', target: 'jobVacancies' },
       product_knowledge: { mapper: mapProductFromDb, key: 'id', target: 'products' },
       product_loans: { mapper: mapLoanFromDb, key: 'id', target: 'productLoans' },
+      leave_requests: { mapper: mapLeaveFromDb, key: 'id', target: 'leaveRequests' },
       jc_helper_docs: { mapper: mapHelperDocFromDb, key: 'id', target: 'helperDocs' }
     };
 
@@ -382,7 +406,8 @@
     Pengumuman: 'announcements',
     Lowongan_Kerja: 'job_vacancies',
     Product_Knowledge: 'product_knowledge',
-    Peminjaman_Produk: 'product_loans'
+    Peminjaman_Produk: 'product_loans',
+    Cuti_Karyawan: 'leave_requests'
   };
 
   function mapUpdateFields(sheetName, updatesObj) {
@@ -463,6 +488,7 @@
         jobVacancies,
         registeredUsers,
         productLoans,
+        leaveRequests,
         designOrders,
         studioBookings,
         meetingBookings,
@@ -473,6 +499,7 @@
         safeSelect('job_vacancies', 'created_at', mapJobFromDb),
         isLoggedIn ? safeSelect('users_role', 'name', mapUserFromDb) : Promise.resolve([]),
         isLoggedIn ? safeSelect('product_loans', 'borrow_time', mapLoanFromDb) : Promise.resolve([]),
+        isLoggedIn ? safeSelect('leave_requests', 'start_date', mapLeaveFromDb) : Promise.resolve([]),
         (isLoggedIn && !isAdminGudang) ? fetchAllDesignOrders() : Promise.resolve([]),
         (isLoggedIn && !isAdminGudang) ? safeSelect('studio_bookings', 'date_iso', mapStudioFromDb) : Promise.resolve([]),
         (isLoggedIn && !isAdminGudang) ? safeSelect('meeting_bookings', 'date_iso', mapMeetingFromDb) : Promise.resolve([]),
@@ -494,6 +521,7 @@
         jobVacancies,
         products,
         productLoans,
+        leaveRequests,
         helperDocs
       };
     },
@@ -904,6 +932,71 @@
 
     async invokeJcHelperApi(action, payload) {
       return callJcHelperApi(action, payload);
+    },
+
+    async saveLeaveRequestToDb(leaveObj) {
+      const profile = await getActiveUserProfile();
+      if (!profile) return { success: false, message: 'Sesi login berakhir.' };
+
+      const id = String(leaveObj.id || ('CTI-' + String(Date.now()).slice(-6)));
+      const startIso = toJakartaDateISO(leaveObj.startDate);
+      const endIso = toJakartaDateISO(leaveObj.endDate || leaveObj.startDate);
+      const days = Math.max(1, Math.round((new Date(endIso) - new Date(startIso)) / 86400000) + 1);
+
+      const { data, error } = await sb.from('leave_requests').insert({
+        id,
+        date_iso: toJakartaDateISO(leaveObj.dateISO),
+        employee_name: leaveObj.employeeName || profile.name,
+        creator_email: profile.email,
+        division: String(leaveObj.division || '').trim(),
+        start_date: startIso,
+        end_date: endIso,
+        days_count: days,
+        leave_year: Number(startIso.slice(0, 4)),
+        reason: String(leaveObj.reason || '').trim(),
+        leader_acc: 'Menunggu',
+        leader_acc_by: '',
+        hrd_acc: 'Menunggu',
+        hrd_acc_by: '',
+        hrd_notes: ''
+      }).select('*').single();
+
+      if (error) return { success: false, message: error.message };
+      return { success: true, leave: mapLeaveFromDb(data) };
+    },
+
+    async updateLeaveLeaderAcc(leaveId, decision) {
+      const profile = await getActiveUserProfile();
+      if (!profile) return { success: false, message: 'Sesi login berakhir.' };
+      const clean = ['Menunggu', 'Ya', 'Cancel'].includes(decision) ? decision : 'Menunggu';
+      const accBy = clean === 'Menunggu' ? '' : profile.name;
+      const { data, error } = await sb
+        .from('leave_requests')
+        .update({ leader_acc: clean, leader_acc_by: accBy })
+        .eq('id', String(leaveId))
+        .select('*')
+        .single();
+      if (error) return { success: false, message: error.message };
+      return { success: true, leave: mapLeaveFromDb(data) };
+    },
+
+    async updateLeaveHrdAcc(leaveId, decision, hrdNotes = '') {
+      const profile = await getActiveUserProfile();
+      if (!profile) return { success: false, message: 'Sesi login berakhir.' };
+      const clean = ['Menunggu', 'Ya', 'Cancel'].includes(decision) ? decision : 'Menunggu';
+      const accBy = clean === 'Menunggu' ? '' : profile.name;
+      const updates = { hrd_acc: clean, hrd_acc_by: accBy };
+      if (hrdNotes !== undefined && hrdNotes !== null) {
+        updates.hrd_notes = String(hrdNotes).trim();
+      }
+      const { data, error } = await sb
+        .from('leave_requests')
+        .update(updates)
+        .eq('id', String(leaveId))
+        .select('*')
+        .single();
+      if (error) return { success: false, message: error.message };
+      return { success: true, leave: mapLeaveFromDb(data) };
     }
   };
 

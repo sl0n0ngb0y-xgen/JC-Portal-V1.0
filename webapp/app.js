@@ -440,7 +440,8 @@ const SHEET_BY_MODULE = {
     studio: 'Jadwal_Studio',
     meeting: 'Jadwal_Meeting',
     product: 'Product_Knowledge',
-    loan: 'Peminjaman_Produk'
+    loan: 'Peminjaman_Produk',
+    leave: 'Cuti_Karyawan'
 };
 
 function escHtml(str) {
@@ -533,6 +534,7 @@ window.jcApplyRealtimeChange = function(targetName, eventType, keyField, mappedN
         jobVacancies: () => jobVacancies,
         products: () => products,
         productLoans: () => productLoans,
+        leaveRequests: () => leaveRequests,
         helperDocs: () => helperDocs
     };
     const arr = targetMap[targetName] ? targetMap[targetName]() : null;
@@ -569,6 +571,16 @@ window.jcApplyRealtimeChange = function(targetName, eventType, keyField, mappedN
                     showToast(`Peminjaman "${mappedNew.productName}" di-ACC Pimpinan — siap disiapkan!`, 'info');
                 }
             }
+        } else if (targetName === 'leaveRequests') {
+            if (eventType === 'INSERT' && (ROLE_PERMISSIONS[currentUser.role]?.canAccLoanLeader || currentUser.role === 'HRD') && mappedNew.creatorEmail !== meEmail) {
+                showToast(`Pengajuan cuti baru: ${mappedNew.employeeName} (${mappedNew.daysCount} hari)`, 'info');
+            } else if (eventType === 'UPDATE' && prevItem && mappedNew.creatorEmail === meEmail) {
+                if (prevItem.hrdAcc !== mappedNew.hrdAcc && mappedNew.hrdAcc !== 'Menunggu') {
+                    showToast(`Cuti Anda (${mappedNew.id}) diproses HRD: ${mappedNew.hrdAcc === 'Ya' ? 'Disetujui Final' : 'Ditolak/Cancel'}`, mappedNew.hrdAcc === 'Ya' ? 'success' : 'error');
+                } else if (prevItem.leaderAcc !== mappedNew.leaderAcc && mappedNew.leaderAcc !== 'Menunggu') {
+                    showToast(`Cuti Anda (${mappedNew.id}) diproses Pimpinan: ${mappedNew.leaderAcc}`, mappedNew.leaderAcc === 'Ya' ? 'success' : 'error');
+                }
+            }
         } else if (targetName === 'designOrders' && eventType === 'INSERT' && mappedNew.isUrgent && currentUser.role === 'DESIGNER') {
             showToast(`Order URGENT baru masuk: ${mappedNew.produk}`, 'error');
             if (deviceNotifEnabled) {
@@ -590,6 +602,11 @@ window.jcOnRealtimeRefresh = function() {
     if (changed.includes('productLoans')) {
         renderDashboardLoanApprovals();
         renderProductLoansTable();
+    }
+    if (changed.includes('leaveRequests')) {
+        populateLeaveYearFilter();
+        renderDashboardLeaveApprovals();
+        renderLeaveView();
     }
     if (changed.includes('designOrders')) {
         populateDesignYearFilter();
@@ -654,9 +671,11 @@ function syncFromGoogleSheets(isManual = false) {
         jobVacancies = Array.isArray(res.jobVacancies) ? res.jobVacancies : [];
         products = Array.isArray(res.products) ? res.products : [];
         productLoans = Array.isArray(res.productLoans) ? res.productLoans : [];
+        leaveRequests = Array.isArray(res.leaveRequests) ? res.leaveRequests : [];
         helperDocs = Array.isArray(res.helperDocs) ? res.helperDocs : [];
 
         populateDesignYearFilter();
+        populateLeaveYearFilter();
         populateDesignerEvalFilters(true);
         populateWebmasterHistoryYears(true);
         isInitialDataLoaded = true;
@@ -709,6 +728,8 @@ function lookupDesignerWa(picName) {
 let designOrders = [];
 let products = [];
 let productLoans = [];
+let leaveRequests = [];
+let activeLeaveSubTab = 'list';
 let helperDocs = [];
 let activeHelperSubTab = 'chat';
 let helperChatMessages = [];
@@ -727,6 +748,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('meeting-date').value = todayStr;
 
     populateDesignYearFilter();
+    populateLeaveYearFilter();
     populateDesignerEvalFilters(true);
     populateWebmasterHistoryYears();
     applyRolePermissions();
@@ -809,12 +831,14 @@ function renderAll() {
     renderAnnouncements();
     renderJobVacancies();
     renderDashboardLoanApprovals();
+    renderDashboardLeaveApprovals();
     renderDesignTable();
     renderDesignerEvaluation();
     renderStudioTable();
     renderMeetingTable();
     renderProductGrid();
     renderProductLoansTable();
+    renderLeaveView();
     renderHelperDocs();
     populateHelperSimUsers();
     renderWebmasterUsers();
@@ -1129,11 +1153,21 @@ function applyRolePermissions() {
         const el = document.getElementById(elId);
         if (el) el.classList.toggle('hidden', isGuest || isAdminGudang);
     });
-    // Menu Peminjaman Produk & Ganti Password tetap tampil untuk Admin Gudang, hanya disembunyikan pada mode Guest
-    ['nav-loan', 'btn-sidebar-change-pw'].forEach(elId => {
+    // Menu Peminjaman Produk, Pengajuan Cuti & Ganti Password tetap tampil untuk Admin Gudang, hanya disembunyikan pada mode Guest
+    ['nav-loan', 'nav-leave', 'btn-sidebar-change-pw'].forEach(elId => {
         const el = document.getElementById(elId);
         if (el) el.classList.toggle('hidden', isGuest);
     });
+
+    // Kontrol tombol & sub-tab Modul Pengajuan Cuti (HRD Ringan)
+    const canViewLeaveQuotaAll = ['HRD', 'WEBMASTER'].includes(currentUser.role);
+    const leaveSubtabsBar = document.getElementById('leave-subtabs-bar');
+    if (leaveSubtabsBar) leaveSubtabsBar.classList.toggle('hidden', !canViewLeaveQuotaAll);
+    if (!canViewLeaveQuotaAll && activeLeaveSubTab === 'quota') {
+        switchLeaveSubTab('list');
+    }
+    const btnNewLeave = document.getElementById('btn-new-leave');
+    if (btnNewLeave) btnNewLeave.classList.toggle('hidden', isGuest);
 
     // Kontrol tombol & panel JC Helper sesuai RBAC
     const canManageHelperDocs = ['WEBMASTER', 'WEB_ADMIN', 'HRD'].includes(currentUser.role);
@@ -1187,13 +1221,15 @@ function applyRolePermissions() {
         });
         const loanCardEl = document.getElementById('quick-card-loan');
         if (loanCardEl) loanCardEl.classList.toggle('hidden', isGuest);
+        const leaveCardEl = document.getElementById('quick-card-leave');
+        if (leaveCardEl) leaveCardEl.classList.toggle('hidden', isGuest);
         const loanBadgeEl = document.getElementById('quick-card-loan-badge');
         if (loanBadgeEl) loanBadgeEl.textContent = isAdminGudang ? 'Modul Khusus Gudang' : 'Sub Menu 05';
 
         if (isAdminGudang) {
-            quickCards.className = 'grid grid-cols-1 sm:max-w-md gap-4';
+            quickCards.className = 'grid grid-cols-1 sm:grid-cols-2 sm:max-w-2xl gap-4';
         } else if (!isGuest) {
-            quickCards.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4';
+            quickCards.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4';
         }
     }
     if (annSubtitle) {
@@ -1298,8 +1334,8 @@ function switchTab(tabName) {
         showToast('Mode Guest hanya memiliki akses ke Papan Pengumuman & Info Lowongan Kerja.', 'info');
         tabName = 'dashboard';
     }
-    if (currentUser.role === 'ADMIN_GUDANG' && tabName !== 'dashboard' && tabName !== 'loan') {
-        showToast('Akses Admin Gudang hanya mencakup Dashboard Utama (Pengumuman & Loker) dan Peminjaman Produk.', 'info');
+    if (currentUser.role === 'ADMIN_GUDANG' && tabName !== 'dashboard' && tabName !== 'loan' && tabName !== 'leave') {
+        showToast('Akses Admin Gudang mencakup Dashboard Utama (Pengumuman & Loker), Peminjaman Produk, dan Pengajuan Cuti.', 'info');
         tabName = 'dashboard';
     }
     if (tabName === 'webmaster' && currentUser.role !== 'WEBMASTER') {
@@ -1307,13 +1343,13 @@ function switchTab(tabName) {
         return;
     }
 
-    const tabs = ['dashboard', 'design', 'studio', 'meeting', 'knowledge', 'loan', 'helper', 'webmaster'];
+    const tabs = ['dashboard', 'design', 'studio', 'meeting', 'knowledge', 'loan', 'leave', 'helper', 'webmaster'];
     tabs.forEach(t => {
         const viewEl = document.getElementById(`view-${t}`);
         const navEl = document.getElementById(`nav-${t}`);
         if (viewEl) viewEl.classList.add('hidden');
         if (navEl) {
-            navEl.classList.remove('bg-brand-600', 'bg-rose-600', 'bg-emerald-600', 'text-white', 'shadow-md', 'shadow-brand-600/20');
+            navEl.classList.remove('bg-brand-600', 'bg-rose-600', 'bg-emerald-600', 'bg-purple-600', 'text-white', 'shadow-md', 'shadow-brand-600/20');
             navEl.classList.add(t === 'webmaster' ? 'text-rose-300' : (t === 'helper' ? 'text-emerald-300' : 'text-slate-300'));
         }
     });
@@ -1327,6 +1363,7 @@ function switchTab(tabName) {
     else if (tabName === 'meeting') renderMeetingTable();
     else if (tabName === 'knowledge') renderProductGrid();
     else if (tabName === 'loan') renderProductLoansTable();
+    else if (tabName === 'leave') renderLeaveView();
     else if (tabName === 'helper') initHelperView();
     else if (tabName === 'webmaster') {
         renderWebmasterUsers();
@@ -1335,7 +1372,7 @@ function switchTab(tabName) {
     const activeNav = document.getElementById(`nav-${tabName}`);
     if (activeNav) {
         activeNav.classList.remove('text-slate-300', 'text-rose-300', 'text-emerald-300');
-        const activeBg = tabName === 'webmaster' ? 'bg-rose-600' : (tabName === 'helper' ? 'bg-emerald-600' : 'bg-brand-600');
+        const activeBg = tabName === 'webmaster' ? 'bg-rose-600' : (tabName === 'helper' ? 'bg-emerald-600' : (tabName === 'leave' ? 'bg-purple-600' : 'bg-brand-600'));
         activeNav.classList.add(activeBg, 'text-white', 'shadow-md');
     }
 
@@ -1346,6 +1383,7 @@ function switchTab(tabName) {
         meeting: ['Jadwal Ruang Meeting', 'Reservasi ruang rapat internal & koordinasi antar divisi'],
         knowledge: ['Product Knowledge', 'Katalog spesifikasi produk & panduan jawaban chat pembeli'],
         loan: ['Peminjaman Produk', 'Pengajuan pinjam barang gudang, ACC Kapten/Kepala Divisi & pelacakan pengembalian'],
+        leave: ['Pengajuan Cuti', 'Pengajuan cuti karyawan, ACC Kapten/Kepala Divisi & HRD, serta info sisa cuti (12 hari/tahun)'],
         helper: ['JC Helper AI', 'Asisten AI WhatsApp, basis pengetahuan SOP/FAQ & simulasi approval cepat'],
         webmaster: ['Dashboard Webmaster', 'Manajemen user, pengaturan role & pemantauan seluruh modul']
     };
@@ -1468,11 +1506,22 @@ function updateDashboardStats() {
     const statLoansEl = document.getElementById('stat-loans-active');
     if (statLoansEl) statLoansEl.textContent = activeLoans;
 
+    const curYear = todayObj.getFullYear();
+    const myQuota = typeof computeLeaveQuotaForUser === 'function'
+        ? computeLeaveQuotaForUser(currentUser.email, curYear)
+        : { remaining: 12 };
+    const statLeaveEl = document.getElementById('stat-leave-remaining');
+    if (statLeaveEl) statLeaveEl.textContent = myQuota.remaining;
+
+    const pendingLeaves = leaveRequests.filter(lr => lr.leaderAcc !== 'Cancel' && lr.hrdAcc !== 'Cancel' && (lr.leaderAcc === 'Menunggu' || lr.hrdAcc === 'Menunggu')).length;
+
     document.getElementById('badge-design-count').textContent = pendingDesigns;
     document.getElementById('badge-studio-count').textContent = todayStudio;
     document.getElementById('badge-meeting-count').textContent = todayMeeting;
     const badgeLoanEl = document.getElementById('badge-loan-count');
     if (badgeLoanEl) badgeLoanEl.textContent = activeLoans;
+    const badgeLeaveEl = document.getElementById('badge-leave-count');
+    if (badgeLeaveEl) badgeLeaveEl.textContent = pendingLeaves;
 
     const urgentBanner = document.getElementById('dashboard-urgent-alert');
     document.getElementById('stat-design-urgent').textContent = urgentDesigns;
@@ -1515,6 +1564,9 @@ function requestDeleteRecord(moduleType, id, labelText) {
         } else if (moduleType === 'loan') {
             const l = productLoans.find(x => String(x.id) === String(id));
             displayLabel = l ? `Peminjaman ${l.id} - ${l.productName.split('\n')[0].slice(0, 50)}` : id;
+        } else if (moduleType === 'leave') {
+            const lr = leaveRequests.find(x => String(x.id) === String(id));
+            displayLabel = lr ? `Cuti ${lr.id} - ${lr.employeeName} (${formatDateID(lr.startDate)})` : id;
         } else if (moduleType === 'helperDoc') {
             const d = helperDocs.find(x => String(x.id) === String(id));
             displayLabel = d ? `${d.docType}: ${d.title}` : id;
@@ -1552,6 +1604,10 @@ function executeConfirmedDelete() {
         productLoans = productLoans.filter(l => String(l.id) !== String(id));
         renderProductLoansTable();
         renderDashboardLoanApprovals();
+    } else if (moduleType === 'leave') {
+        leaveRequests = leaveRequests.filter(lr => String(lr.id) !== String(id));
+        renderLeaveView();
+        renderDashboardLeaveApprovals();
     } else if (moduleType === 'helperDoc') {
         helperDocs = helperDocs.filter(d => String(d.id) !== String(id));
         renderHelperDocs();
@@ -4458,4 +4514,658 @@ function loadHelperLogs() {
     }, () => {
         tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-rose-600">Gagal menghubungi /api/jc-helper.</td></tr>';
     });
+}
+
+// --- 17. MODUL PENGAJUAN CUTI KARYAWAN (HRD RINGAN — SOP TERBARU) ---
+const ANNUAL_LEAVE_QUOTA = 12;
+const MONTH_NAMES_ID_FULL = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+
+function expandDateRangeISO(startISO, endISO) {
+    const out = [];
+    if (!startISO) return out;
+    const s = new Date(`${startISO}T00:00:00`);
+    const e = new Date(`${(endISO || startISO)}T00:00:00`);
+    if (isNaN(s.getTime()) || isNaN(e.getTime()) || e < s) return out;
+    const cur = new Date(s);
+    while (cur <= e && out.length < 31) {
+        const y = cur.getFullYear();
+        const m = String(cur.getMonth() + 1).padStart(2, '0');
+        const d = String(cur.getDate()).padStart(2, '0');
+        out.push(`${y}-${m}-${d}`);
+        cur.setDate(cur.getDate() + 1);
+    }
+    return out;
+}
+
+function canAccLeaveLeader() {
+    return Boolean(ROLE_PERMISSIONS[currentUser.role]?.canAccLoanLeader);
+}
+
+function canAccLeaveHrd() {
+    return currentUser.role === 'HRD' || currentUser.role === 'WEBMASTER';
+}
+
+function canViewAllLeaves() {
+    return canAccLeaveLeader() || canAccLeaveHrd();
+}
+
+function computeLeaveQuotaForUser(email, year) {
+    const emailLower = String(email || '').trim().toLowerCase();
+    const targetYear = Number(year) || todayObj.getFullYear();
+    const userLeaves = leaveRequests.filter(lr =>
+        (lr.creatorEmail || '').toLowerCase() === emailLower &&
+        Number(lr.leaveYear || (lr.startDate || '').slice(0, 4)) === targetYear
+    );
+
+    const approvedMonthCounts = {};
+    const activeMonthCounts = {};
+    let approvedDays = 0;
+    let pendingDays = 0;
+
+    userLeaves.forEach(lr => {
+        if (lr.leaderAcc === 'Cancel' || lr.hrdAcc === 'Cancel') return;
+        const days = expandDateRangeISO(lr.startDate, lr.endDate);
+        const isApproved = lr.hrdAcc === 'Ya';
+        if (isApproved) approvedDays += days.length;
+        else pendingDays += days.length;
+
+        days.forEach(dISO => {
+            const mIdx = Number(dISO.slice(5, 7)) - 1;
+            activeMonthCounts[mIdx] = (activeMonthCounts[mIdx] || 0) + 1;
+            if (isApproved) {
+                approvedMonthCounts[mIdx] = (approvedMonthCounts[mIdx] || 0) + 1;
+            }
+        });
+    });
+
+    const specialApprovedMonths = Object.keys(approvedMonthCounts)
+        .filter(k => approvedMonthCounts[k] > 1)
+        .map(k => ({ monthIdx: Number(k), monthName: MONTH_NAMES_ID_FULL[Number(k)], count: approvedMonthCounts[k] }));
+    const specialActiveMonths = Object.keys(activeMonthCounts)
+        .filter(k => activeMonthCounts[k] > 1)
+        .map(k => ({ monthIdx: Number(k), monthName: MONTH_NAMES_ID_FULL[Number(k)], count: activeMonthCounts[k] }));
+
+    return {
+        year: targetYear,
+        quota: ANNUAL_LEAVE_QUOTA,
+        approvedDays,
+        pendingDays,
+        remaining: Math.max(0, ANNUAL_LEAVE_QUOTA - approvedDays),
+        specialApprovedMonth: specialApprovedMonths[0] || null,
+        specialActiveMonth: specialActiveMonths[0] || null,
+        activeMonthCounts
+    };
+}
+
+function validateLeaveRequestAgainstSop(email, startISO, endISO) {
+    if (!startISO || !endISO) {
+        return { valid: false, days: 0, message: 'Pilih tanggal mulai dan tanggal selesai cuti.' };
+    }
+    if (endISO < startISO) {
+        return { valid: false, days: 0, message: 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.' };
+    }
+    const startYear = Number(startISO.slice(0, 4));
+    const endYear = Number(endISO.slice(0, 4));
+    if (startYear !== endYear) {
+        return { valid: false, days: 0, message: 'Pengajuan cuti tidak boleh melintasi pergantian tahun. Buat pengajuan terpisah.' };
+    }
+
+    const candidateDays = expandDateRangeISO(startISO, endISO);
+    if (candidateDays.length < 1 || candidateDays.length > 3) {
+        return { valid: false, days: candidateDays.length, message: `Durasi dipilih ${candidateDays.length} hari. Maksimal 3 hari dalam 1 pengajuan sesuai SOP terbaru.` };
+    }
+
+    const emailLower = String(email || '').trim().toLowerCase();
+    const activeLeaves = leaveRequests.filter(lr =>
+        (lr.creatorEmail || '').toLowerCase() === emailLower &&
+        lr.leaderAcc !== 'Cancel' &&
+        lr.hrdAcc !== 'Cancel'
+    );
+
+    const overlap = activeLeaves.find(lr => lr.startDate <= endISO && lr.endDate >= startISO);
+    if (overlap) {
+        return { valid: false, days: candidateDays.length, message: `Tanggal bertabrakan dengan pengajuan cuti Anda sebelumnya (${overlap.id}: ${formatDateID(overlap.startDate)}).` };
+    }
+
+    const monthCounts = {};
+    let totalYearDays = 0;
+    activeLeaves
+        .filter(lr => Number(lr.leaveYear || (lr.startDate || '').slice(0, 4)) === startYear)
+        .forEach(lr => {
+            expandDateRangeISO(lr.startDate, lr.endDate).forEach(dISO => {
+                const mIdx = Number(dISO.slice(5, 7)) - 1;
+                monthCounts[mIdx] = (monthCounts[mIdx] || 0) + 1;
+                totalYearDays += 1;
+            });
+        });
+
+    candidateDays.forEach(dISO => {
+        const mIdx = Number(dISO.slice(5, 7)) - 1;
+        monthCounts[mIdx] = (monthCounts[mIdx] || 0) + 1;
+        totalYearDays += 1;
+    });
+
+    if (totalYearDays > ANNUAL_LEAVE_QUOTA) {
+        return { valid: false, days: candidateDays.length, message: `Melebihi jatah cuti ${ANNUAL_LEAVE_QUOTA} hari/tahun untuk ${startYear} (total aktif akan menjadi ${totalYearDays} hari).` };
+    }
+
+    const overMonth = Object.keys(monthCounts).find(k => monthCounts[k] > 3);
+    if (overMonth !== undefined) {
+        return { valid: false, days: candidateDays.length, message: `Bulan ${MONTH_NAMES_ID_FULL[Number(overMonth)]} melebihi batas maksimal 3 hari cuti dalam 1 bulan.` };
+    }
+
+    const multiDayMonths = Object.keys(monthCounts).filter(k => monthCounts[k] > 1);
+    if (multiDayMonths.length > 1) {
+        const names = multiDayMonths.map(k => MONTH_NAMES_ID_FULL[Number(k)]).join(' & ');
+        return { valid: false, days: candidateDays.length, message: `Hak cuti >1 hari dalam 1 bulan (maks. 3x) hanya boleh dipakai 1 bulan saja dalam setahun (bentrok: ${names}).` };
+    }
+
+    const usesSpecialQuota = multiDayMonths.length === 1 && candidateDays.some(d => Number(d.slice(5, 7)) - 1 === Number(multiDayMonths[0]));
+    const qInfo = computeLeaveQuotaForUser(emailLower, startYear);
+    return {
+        valid: true,
+        days: candidateDays.length,
+        usesSpecialQuota,
+        message: `Valid (${candidateDays.length} hari cuti). Sisa jatah resmi tahun ${startYear}: ${qInfo.remaining}/12 hari (baru terpotong setelah ACC HRD final).${usesSpecialQuota ? ' Catatan: pengajuan ini menggunakan hak khusus cuti >1 hari/bulan (1x/tahun).' : ''}`
+    };
+}
+
+function populateLeaveYearFilter() {
+    const sel = document.getElementById('filter-leave-year');
+    if (!sel) return;
+    const prevVal = sel.value;
+    const years = new Set([String(todayObj.getFullYear())]);
+    leaveRequests.forEach(lr => {
+        const y = String(lr.leaveYear || (lr.startDate || '').slice(0, 4));
+        if (/^\d{4}$/.test(y)) years.add(y);
+    });
+    const sorted = Array.from(years).sort((a, b) => Number(b) - Number(a));
+    sel.innerHTML = sorted.map(y => `<option value="${y}">Tahun ${y}</option>`).join('');
+    if (prevVal && sorted.includes(prevVal)) sel.value = prevVal;
+}
+
+function switchLeaveSubTab(subTab) {
+    const canQuota = canAccLeaveHrd();
+    const target = (subTab === 'quota' && canQuota) ? 'quota' : 'list';
+    activeLeaveSubTab = target;
+
+    const pList = document.getElementById('leave-panel-list');
+    const pQuota = document.getElementById('leave-panel-quota');
+    const bList = document.getElementById('leave-tab-list');
+    const bQuota = document.getElementById('leave-tab-quota');
+
+    if (pList) pList.classList.toggle('hidden', target !== 'list');
+    if (pQuota) pQuota.classList.toggle('hidden', target !== 'quota');
+    if (bList) {
+        bList.className = `flex-1 min-w-[160px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all ${
+            target === 'list' ? 'font-extrabold bg-slate-900 text-white shadow-sm' : 'font-bold text-slate-600 hover:bg-white/70'
+        }`;
+    }
+    if (bQuota) {
+        bQuota.className = `flex-1 min-w-[160px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all ${
+            target === 'quota' ? 'font-extrabold bg-slate-900 text-white shadow-sm' : 'font-bold text-slate-600 hover:bg-white/70'
+        }`;
+    }
+
+    if (target === 'quota') renderLeaveQuotaSummary();
+    else renderLeaveTable();
+}
+
+function renderLeaveView() {
+    const yearVal = Number(document.getElementById('filter-leave-year')?.value) || todayObj.getFullYear();
+    const myQ = computeLeaveQuotaForUser(currentUser.email, yearVal);
+
+    const remEl = document.getElementById('leave-stat-remaining');
+    const usedSubEl = document.getElementById('leave-stat-used-sub');
+    const specStatusEl = document.getElementById('leave-stat-special-status');
+    const specSubEl = document.getElementById('leave-stat-special-sub');
+    const pendEl = document.getElementById('leave-stat-pending');
+    const appEl = document.getElementById('leave-stat-approved');
+    const privSubEl = document.getElementById('leave-privacy-subtitle');
+
+    if (remEl) remEl.textContent = `${myQ.remaining} / ${myQ.quota}`;
+    if (usedSubEl) usedSubEl.textContent = `Terpakai: ${myQ.approvedDays} • Menunggu ACC: ${myQ.pendingDays}`;
+    if (specStatusEl && specSubEl) {
+        if (myQ.specialApprovedMonth) {
+            specStatusEl.textContent = 'Sudah Terpakai';
+            specStatusEl.className = 'text-base sm:text-lg font-extrabold text-amber-700 mt-2.5';
+            specSubEl.textContent = `Bulan ${myQ.specialApprovedMonth.monthName} (${myQ.specialApprovedMonth.count} hari)`;
+        } else if (myQ.specialActiveMonth) {
+            specStatusEl.textContent = 'Diajukan (Menunggu)';
+            specStatusEl.className = 'text-base sm:text-lg font-extrabold text-brand-700 mt-2.5';
+            specSubEl.textContent = `Bulan ${myQ.specialActiveMonth.monthName} (${myQ.specialActiveMonth.count} hari)`;
+        } else {
+            specStatusEl.textContent = 'Tersedia';
+            specStatusEl.className = 'text-base sm:text-lg font-extrabold text-emerald-700 mt-2.5';
+            specSubEl.textContent = `1x per tahun ${yearVal} (SOP baru)`;
+        }
+    }
+
+    const visibleInYear = getVisibleLeavesForCurrentUser().filter(lr => Number(lr.leaveYear || (lr.startDate || '').slice(0, 4)) === yearVal);
+    if (pendEl) pendEl.textContent = visibleInYear.filter(lr => lr.leaderAcc !== 'Cancel' && lr.hrdAcc !== 'Cancel' && (lr.leaderAcc === 'Menunggu' || lr.hrdAcc === 'Menunggu')).length;
+    if (appEl) appEl.textContent = visibleInYear.filter(lr => lr.hrdAcc === 'Ya').length;
+    if (privSubEl) {
+        privSubEl.textContent = canViewAllLeaves()
+            ? 'Mode Pimpinan / HRD: menampilkan seluruh pengajuan cuti karyawan untuk proses ACC.'
+            : 'Mode Privat: hanya menampilkan riwayat pengajuan cuti Anda sendiri.';
+    }
+
+    renderLeaveTable();
+    if (canAccLeaveHrd()) renderLeaveQuotaSummary();
+}
+
+function getVisibleLeavesForCurrentUser() {
+    if (canViewAllLeaves()) return leaveRequests.slice();
+    const me = (currentUser.email || '').toLowerCase();
+    return leaveRequests.filter(lr => (lr.creatorEmail || '').toLowerCase() === me);
+}
+
+function renderLeaveTable() {
+    const tbody = document.getElementById('leave-tbody');
+    const mobileCards = document.getElementById('leave-mobile-cards');
+    if (!tbody) return;
+
+    const searchQ = (document.getElementById('filter-leave-search')?.value || '').trim().toLowerCase();
+    const yearVal = Number(document.getElementById('filter-leave-year')?.value) || todayObj.getFullYear();
+    const statusF = document.getElementById('filter-leave-status')?.value || 'ALL';
+
+    const allowLeader = canAccLeaveLeader();
+    const allowHrd = canAccLeaveHrd();
+
+    const filtered = getVisibleLeavesForCurrentUser().filter(lr => {
+        if (Number(lr.leaveYear || (lr.startDate || '').slice(0, 4)) !== yearVal) return false;
+        const isCancel = lr.leaderAcc === 'Cancel' || lr.hrdAcc === 'Cancel';
+        const isApproved = lr.hrdAcc === 'Ya';
+        const isPending = !isCancel && !isApproved;
+        if (statusF === 'PENDING' && !isPending) return false;
+        if (statusF === 'APPROVED' && !isApproved) return false;
+        if (statusF === 'CANCEL' && !isCancel) return false;
+        if (searchQ) {
+            const hay = `${lr.id} ${lr.employeeName} ${lr.division} ${lr.reason} ${lr.startDate}`.toLowerCase();
+            if (!hay.includes(searchQ)) return false;
+        }
+        return true;
+    }).sort((a, b) => String(b.startDate || '').localeCompare(String(a.startDate || '')));
+
+    if (filtered.length === 0) {
+        const emptyMsg = !isInitialDataLoaded ? 'Memuat data cuti real-time...' : `Belum ada pengajuan cuti untuk tahun ${yearVal}.`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-xs text-slate-500">${emptyMsg}</td></tr>`;
+        if (mobileCards) mobileCards.innerHTML = `<div class="p-8 text-center text-xs text-slate-500">${emptyMsg}</div>`;
+        return;
+    }
+
+    const accBadge = (val, by, finalLabel = '') => {
+        if (val === 'Ya') {
+            return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200"><i class="fa-solid fa-check"></i>${finalLabel || 'Ya'}</span>${by ? `<p class="text-[10px] text-slate-500 mt-1">oleh ${escHtml(by)}</p>` : ''}`;
+        }
+        if (val === 'Cancel') {
+            return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200"><i class="fa-solid fa-xmark"></i>Cancel</span>${by ? `<p class="text-[10px] text-slate-500 mt-1">oleh ${escHtml(by)}</p>` : ''}`;
+        }
+        return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200"><i class="fa-regular fa-clock"></i>Menunggu</span>`;
+    };
+
+    const renderAccControls = (lr, tier) => {
+        const isLeaderTier = tier === 'leader';
+        const curVal = isLeaderTier ? lr.leaderAcc : lr.hrdAcc;
+        const by = isLeaderTier ? lr.leaderAccBy : lr.hrdAccBy;
+        const canEdit = isLeaderTier ? (allowLeader && lr.hrdAcc !== 'Ya') : allowHrd;
+        if (!canEdit) {
+            return accBadge(curVal, by, isLeaderTier ? 'Disetujui' : 'Disetujui Final');
+        }
+        const fn = isLeaderTier ? 'handleUpdateLeaveLeaderAcc' : 'handleUpdateLeaveHrdAcc';
+        return `
+            <div class="space-y-1.5">
+                <select aria-label="${isLeaderTier ? 'ACC Pimpinan' : 'ACC HRD'} ${escHtml(lr.id)}" onchange="${fn}('${escHtml(lr.id)}', this.value)" class="text-xs font-bold rounded-lg px-2.5 py-1.5 border ${curVal === 'Ya' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : (curVal === 'Cancel' ? 'bg-rose-50 border-rose-300 text-rose-800' : 'bg-amber-50 border-amber-300 text-amber-800')} focus:outline-none focus:ring-2 focus:ring-purple-500">
+                    <option value="Menunggu" ${curVal === 'Menunggu' ? 'selected' : ''}>⏳ Menunggu</option>
+                    <option value="Ya" ${curVal === 'Ya' ? 'selected' : ''}>✅ ${isLeaderTier ? 'Ya (ACC)' : 'Ya (ACC Final)'}</option>
+                    <option value="Cancel" ${curVal === 'Cancel' ? 'selected' : ''}>❌ Cancel / Tolak</option>
+                </select>
+                ${by ? `<p class="text-[10px] text-slate-500">oleh ${escHtml(by)}</p>` : ''}
+            </div>
+        `;
+    };
+
+    tbody.innerHTML = filtered.map(lr => {
+        const rangeText = lr.startDate === lr.endDate
+            ? formatDateID(lr.startDate)
+            : `${formatDateID(lr.startDate)} – ${formatDateID(lr.endDate)}`;
+        const empQ = computeLeaveQuotaForUser(lr.creatorEmail, yearVal);
+        const canDel = (currentUser.role === 'WEBMASTER' || currentUser.role === 'HRD')
+            || ((lr.creatorEmail || '').toLowerCase() === (currentUser.email || '').toLowerCase() && lr.hrdAcc !== 'Ya');
+        return `
+            <tr class="hover:bg-slate-50/80 transition-colors align-top">
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <p class="font-extrabold text-xs text-purple-700">${escHtml(lr.id)}</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Ajuan: ${escHtml(formatDateID(lr.dateISO))}</p>
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <p class="font-bold text-slate-900">${escHtml(lr.employeeName)}</p>
+                    <p class="text-[11px] text-slate-500">${escHtml(lr.division || '-')}</p>
+                    <span class="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">Sisa: ${empQ.remaining}/12 hari</span>
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                    <p class="font-bold text-slate-800 text-xs">${escHtml(rangeText)}</p>
+                    <span class="inline-block mt-1 text-[11px] font-extrabold px-2 py-0.5 rounded-md ${lr.daysCount > 1 ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-slate-100 text-slate-700'}">${lr.daysCount} Hari${lr.daysCount > 1 ? ' • Hak 3x/Bln' : ''}</span>
+                </td>
+                <td class="py-3.5 px-4 max-w-xs">
+                    <p class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">${escHtml(lr.reason || '-')}</p>
+                </td>
+                <td class="py-3.5 px-4 whitespace-nowrap">${renderAccControls(lr, 'leader')}</td>
+                <td class="py-3.5 px-4 whitespace-nowrap">${renderAccControls(lr, 'hrd')}</td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                    ${canDel ? `<button type="button" aria-label="Hapus pengajuan cuti ${escHtml(lr.id)}" onclick="requestDeleteRecord('leave', '${escHtml(lr.id)}')" class="jc-touch-btn p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : '<span class="text-[11px] text-slate-400">Final</span>'}
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    if (mobileCards) {
+        mobileCards.innerHTML = filtered.map(lr => {
+            const rangeText = lr.startDate === lr.endDate
+                ? formatDateID(lr.startDate)
+                : `${formatDateID(lr.startDate)} – ${formatDateID(lr.endDate)}`;
+            const empQ = computeLeaveQuotaForUser(lr.creatorEmail, yearVal);
+            const canDel = (currentUser.role === 'WEBMASTER' || currentUser.role === 'HRD')
+                || ((lr.creatorEmail || '').toLowerCase() === (currentUser.email || '').toLowerCase() && lr.hrdAcc !== 'Ya');
+            return `
+                <div class="p-4 space-y-3 bg-white">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-extrabold text-purple-700">${escHtml(lr.id)}</span>
+                                <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">${lr.daysCount} Hari</span>
+                            </div>
+                            <p class="text-sm font-bold text-slate-900 mt-1">${escHtml(lr.employeeName)} <span class="text-xs font-normal text-slate-500">• ${escHtml(lr.division || '-')}</span></p>
+                            <p class="text-xs font-semibold text-slate-700 mt-0.5"><i class="fa-regular fa-calendar mr-1 text-purple-600"></i>${escHtml(rangeText)} <span class="text-[11px] text-slate-500">(Sisa: ${empQ.remaining}/12)</span></p>
+                        </div>
+                        ${canDel ? `<button type="button" aria-label="Hapus pengajuan cuti" onclick="requestDeleteRecord('leave', '${escHtml(lr.id)}')" class="jc-touch-btn p-2 text-slate-500 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                    </div>
+                    <p class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100">${escHtml(lr.reason || '-')}</p>
+                    <div class="grid grid-cols-2 gap-2.5 pt-1">
+                        <div>
+                            <p class="text-[10px] font-bold uppercase text-slate-500 mb-1">ACC Pimpinan</p>
+                            ${renderAccControls(lr, 'leader')}
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-bold uppercase text-slate-500 mb-1">ACC HRD Final</p>
+                            ${renderAccControls(lr, 'hrd')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+}
+
+function renderLeaveQuotaSummary() {
+    if (!canAccLeaveHrd()) return;
+    const tbody = document.getElementById('leave-quota-tbody');
+    if (!tbody) return;
+
+    const yearVal = Number(document.getElementById('filter-leave-year')?.value) || todayObj.getFullYear();
+    const q = (document.getElementById('filter-leave-quota-search')?.value || '').trim().toLowerCase();
+
+    const staff = registeredUsers
+        .filter(u => u.role && u.role !== 'GUEST')
+        .filter(u => !q || `${u.name} ${u.email} ${u.role}`.toLowerCase().includes(q))
+        .slice()
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    if (staff.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-500">Tidak ada karyawan yang cocok.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = staff.map(u => {
+        const info = computeLeaveQuotaForUser(u.email, yearVal);
+        const roleLbl = ROLE_PERMISSIONS[u.role]?.label || u.role;
+        const remCls = info.remaining <= 2 ? 'bg-rose-100 text-rose-800' : (info.remaining <= 5 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800');
+        const specialHtml = info.specialApprovedMonth
+            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-bold">Terpakai (${escHtml(info.specialApprovedMonth.monthName)} • ${info.specialApprovedMonth.count}h)</span>`
+            : (info.specialActiveMonth
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 font-bold">Diajukan (${escHtml(info.specialActiveMonth.monthName)})</span>`
+                : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold">Tersedia (1x/thn)</span>`);
+        return `
+            <tr class="hover:bg-slate-50/80">
+                <td class="py-3 px-4">
+                    <p class="font-bold text-slate-900">${escHtml(u.name)}</p>
+                    <p class="text-[11px] text-slate-500">${escHtml(roleLbl)} • ${escHtml(u.email)}</p>
+                </td>
+                <td class="py-3 px-4 text-center font-bold text-slate-700">${info.quota}</td>
+                <td class="py-3 px-4 text-center font-extrabold text-purple-700">${info.approvedDays}</td>
+                <td class="py-3 px-4 text-center font-bold text-amber-600">${info.pendingDays}</td>
+                <td class="py-3 px-4 text-center"><span class="inline-block px-2.5 py-0.5 rounded-full font-extrabold ${remCls}">${info.remaining} Hari</span></td>
+                <td class="py-3 px-4">${specialHtml}</td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function renderDashboardLeaveApprovals() {
+    const panel = document.getElementById('dashboard-leave-approval-panel');
+    const listEl = document.getElementById('dashboard-leave-approval-list');
+    const countEl = document.getElementById('dash-leave-pending-count');
+    if (!panel || !listEl || !countEl) return;
+
+    const allowLeader = canAccLeaveLeader();
+    const allowHrd = canAccLeaveHrd();
+    if (!allowLeader && !allowHrd) {
+        panel.classList.add('hidden');
+        return;
+    }
+
+    const pending = leaveRequests.filter(lr => {
+        if (lr.leaderAcc === 'Cancel' || lr.hrdAcc === 'Cancel') return false;
+        const needLeader = allowLeader && lr.leaderAcc === 'Menunggu';
+        const needHrd = allowHrd && lr.hrdAcc === 'Menunggu';
+        return needLeader || needHrd;
+    });
+
+    countEl.textContent = pending.length;
+    if (pending.length === 0) {
+        panel.classList.add('hidden');
+        return;
+    }
+
+    panel.classList.remove('hidden');
+    listEl.innerHTML = pending.slice(0, 6).map(lr => {
+        const rangeText = lr.startDate === lr.endDate
+            ? formatDateID(lr.startDate)
+            : `${formatDateID(lr.startDate)} – ${formatDateID(lr.endDate)}`;
+        const showLeaderBtns = allowLeader && lr.leaderAcc === 'Menunggu';
+        const showHrdBtns = allowHrd && lr.hrdAcc === 'Menunggu';
+        return `
+            <div class="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-[11px] font-extrabold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-md">${escHtml(lr.id)}</span>
+                        <span class="text-xs font-extrabold text-slate-900">${escHtml(lr.employeeName)}</span>
+                        <span class="text-[11px] font-bold text-slate-600">(${lr.daysCount} hari: ${escHtml(rangeText)})</span>
+                    </div>
+                    <p class="text-xs text-slate-600 mt-1 truncate">${escHtml(lr.reason || '-')}</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">ACC Pimpinan: <strong>${escHtml(lr.leaderAcc)}</strong> • ACC HRD: <strong>${escHtml(lr.hrdAcc)}</strong></p>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                    ${showLeaderBtns ? `
+                        <button type="button" onclick="handleUpdateLeaveLeaderAcc('${escHtml(lr.id)}', 'Ya')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors">ACC Pimpinan</button>
+                        <button type="button" onclick="handleUpdateLeaveLeaderAcc('${escHtml(lr.id)}', 'Cancel')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors">Cancel</button>
+                    ` : ''}
+                    ${showHrdBtns ? `
+                        <button type="button" onclick="handleUpdateLeaveHrdAcc('${escHtml(lr.id)}', 'Ya')" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-colors">ACC HRD Final</button>
+                        <button type="button" onclick="handleUpdateLeaveHrdAcc('${escHtml(lr.id)}', 'Cancel')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors">Tolak</button>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function openNewLeaveModal() {
+    if (currentUser.role === 'GUEST') {
+        showToast('Akun Guest tidak dapat mengajukan cuti.', 'error');
+        return;
+    }
+    const form = document.getElementById('form-leave-add');
+    if (form) form.reset();
+    const sEl = document.getElementById('leave-start-date');
+    const eEl = document.getElementById('leave-end-date');
+    const divEl = document.getElementById('leave-division');
+    if (sEl) sEl.value = tomorrowStr;
+    if (eEl) eEl.value = tomorrowStr;
+    if (divEl) divEl.value = ROLE_PERMISSIONS[currentUser.role]?.label || '';
+    updateLeaveFormPreview();
+    toggleModal('modal-leave-add');
+}
+
+function updateLeaveFormPreview() {
+    const sVal = document.getElementById('leave-start-date')?.value || '';
+    const eEl = document.getElementById('leave-end-date');
+    if (eEl && sVal && (!eEl.value || eEl.value < sVal)) {
+        eEl.value = sVal;
+    }
+    const eVal = eEl?.value || sVal;
+    const box = document.getElementById('leave-form-preview');
+    const btn = document.getElementById('btn-leave-submit');
+    if (!box) return;
+
+    const check = validateLeaveRequestAgainstSop(currentUser.email, sVal, eVal);
+    if (check.valid) {
+        box.className = 'p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-xs text-emerald-900 leading-relaxed font-medium';
+        box.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 mr-1.5"></i>${escHtml(check.message)}`;
+        if (btn) btn.disabled = false;
+    } else {
+        box.className = 'p-3 rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-800 leading-relaxed font-semibold';
+        box.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-rose-600 mr-1.5"></i>${escHtml(check.message)}`;
+        if (btn) btn.disabled = true;
+    }
+}
+
+function handleAddLeaveRequest(e) {
+    e.preventDefault();
+    if (currentUser.role === 'GUEST') return;
+
+    const startDate = document.getElementById('leave-start-date').value;
+    const endDate = document.getElementById('leave-end-date').value;
+    const division = document.getElementById('leave-division').value.trim();
+    const reason = document.getElementById('leave-reason').value.trim();
+
+    const check = validateLeaveRequestAgainstSop(currentUser.email, startDate, endDate);
+    if (!check.valid) {
+        showToast(check.message, 'error');
+        return;
+    }
+
+    const newLeave = {
+        id: 'CTI-' + String(Date.now()).slice(-6),
+        dateISO: todayStr,
+        employeeName: currentUser.name,
+        creatorEmail: currentUser.email,
+        division,
+        startDate,
+        endDate,
+        daysCount: check.days,
+        leaveYear: Number(startDate.slice(0, 4)),
+        reason,
+        leaderAcc: 'Menunggu',
+        leaderAccBy: '',
+        hrdAcc: 'Menunggu',
+        hrdAccBy: '',
+        hrdNotes: ''
+    };
+
+    if (!IS_GAS_ENV) {
+        leaveRequests.unshift(newLeave);
+        populateLeaveYearFilter();
+        renderLeaveView();
+        renderDashboardLeaveApprovals();
+        updateDashboardStats();
+        toggleModal('modal-leave-add');
+        showToast('Pengajuan cuti tersimpan (lokal).', 'success');
+        return;
+    }
+
+    const btn = document.getElementById('btn-leave-submit');
+    if (btn) btn.disabled = true;
+    runGas('saveLeaveRequestToDb', [newLeave], res => {
+        if (btn) btn.disabled = false;
+        if (!res || !res.success) return;
+        if (res.leave) {
+            const idx = leaveRequests.findIndex(x => String(x.id) === String(res.leave.id));
+            if (idx !== -1) leaveRequests[idx] = res.leave;
+            else leaveRequests.unshift(res.leave);
+        }
+        populateLeaveYearFilter();
+        renderLeaveView();
+        renderDashboardLeaveApprovals();
+        updateDashboardStats();
+        toggleModal('modal-leave-add');
+        showToast(`Pengajuan cuti ${newLeave.id} (${check.days} hari) berhasil dikirim untuk ACC Pimpinan & HRD!`, 'success');
+    }, () => {
+        if (btn) btn.disabled = false;
+    });
+}
+
+function handleUpdateLeaveLeaderAcc(leaveId, decision) {
+    if (!canAccLeaveLeader()) {
+        showToast('Hanya Kapten Tim / Kepala Divisi yang dapat memproses ACC Pimpinan.', 'error');
+        return;
+    }
+    const target = leaveRequests.find(lr => String(lr.id) === String(leaveId));
+    if (!target) return;
+    target.leaderAcc = decision;
+    target.leaderAccBy = decision === 'Menunggu' ? '' : currentUser.name;
+    renderLeaveView();
+    renderDashboardLeaveApprovals();
+    updateDashboardStats();
+
+    if (IS_GAS_ENV) {
+        runGas('updateLeaveLeaderAcc', [leaveId, decision], res => {
+            if (!res || !res.success) {
+                syncFromGoogleSheets(false);
+                return;
+            }
+            if (res.leave) {
+                const idx = leaveRequests.findIndex(x => String(x.id) === String(res.leave.id));
+                if (idx !== -1) leaveRequests[idx] = res.leave;
+            }
+            renderLeaveView();
+            renderDashboardLeaveApprovals();
+            updateDashboardStats();
+            showToast(`ACC Pimpinan untuk ${leaveId}: ${decision}`, decision === 'Ya' ? 'success' : 'info');
+        });
+    }
+}
+
+function handleUpdateLeaveHrdAcc(leaveId, decision) {
+    if (!canAccLeaveHrd()) {
+        showToast('Hanya HRD yang dapat memproses ACC HRD Final.', 'error');
+        return;
+    }
+    const target = leaveRequests.find(lr => String(lr.id) === String(leaveId));
+    if (!target) return;
+    target.hrdAcc = decision;
+    target.hrdAccBy = decision === 'Menunggu' ? '' : currentUser.name;
+    renderLeaveView();
+    renderDashboardLeaveApprovals();
+    updateDashboardStats();
+
+    if (IS_GAS_ENV) {
+        runGas('updateLeaveHrdAcc', [leaveId, decision, ''], res => {
+            if (!res || !res.success) {
+                syncFromGoogleSheets(false);
+                return;
+            }
+            if (res.leave) {
+                const idx = leaveRequests.findIndex(x => String(x.id) === String(res.leave.id));
+                if (idx !== -1) leaveRequests[idx] = res.leave;
+            }
+            renderLeaveView();
+            renderDashboardLeaveApprovals();
+            updateDashboardStats();
+            showToast(`ACC HRD Final untuk ${leaveId}: ${decision === 'Ya' ? 'Disetujui (kuota terpotong)' : decision}`, decision === 'Ya' ? 'success' : 'info');
+        });
+    }
 }
