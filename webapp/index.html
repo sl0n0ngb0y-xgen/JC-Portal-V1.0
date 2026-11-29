@@ -188,6 +188,14 @@
                     <span id="badge-loan-count" class="bg-teal-500/20 text-teal-300 text-xs font-semibold px-2 py-0.5 rounded-full">0</span>
                 </button>
 
+                <button onclick="switchTab('helper')" id="nav-helper" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/70 hover:text-white transition-all">
+                    <div class="flex items-center gap-3">
+                        <i class="fa-solid fa-robot w-5 text-center"></i>
+                        <span>JC Helper AI</span>
+                    </div>
+                    <span class="bg-emerald-500/20 text-emerald-300 text-[11px] font-bold px-2 py-0.5 rounded-full">WA AI</span>
+                </button>
+
                 <!-- Khusus Webmaster -->
                 <div id="nav-webmaster-wrapper" class="pt-4 mt-4 border-t border-slate-800 hidden">
                     <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-rose-400 mb-2">Administrasi Sistem</p>
@@ -1378,6 +1386,186 @@
                     </div>
                 </section>
 
+                <!-- ========================================================= -->
+                <!-- TAB 7: JC HELPER AI (ASISTEN WHATSAPP, SOP/FAQ & APPROVAL)-->
+                <!-- ========================================================= -->
+                <section id="view-helper" class="hidden space-y-6 fade-in">
+                    <!-- Status Kesiapan JC Helper -->
+                    <div class="bg-gradient-to-r from-slate-900 to-emerald-950 text-white p-5 sm:p-6 rounded-2xl shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div class="flex items-start gap-3.5">
+                            <div class="w-11 h-11 rounded-2xl bg-emerald-500 text-white flex items-center justify-center text-xl shrink-0 shadow-md">
+                                <i class="fa-solid fa-robot"></i>
+                            </div>
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2 class="text-base sm:text-lg font-extrabold">JC Helper — Asisten AI &amp; Approval Cepat WhatsApp</h2>
+                                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Fase 4</span>
+                                </div>
+                                <p class="text-xs text-slate-300 mt-1">Tanya spek produk, SOP/FAQ kantor, cek antrean &amp; lakukan ACC Peminjaman Produk langsung dari chat.</p>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span id="helper-badge-gemini" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 font-semibold text-slate-200">
+                                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                                <span>Gemini AI: Memeriksa...</span>
+                            </span>
+                            <span id="helper-badge-wa" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 font-semibold text-slate-200">
+                                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                                <span>Webhook WA: Siap Colok</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Sub-Tab Navigasi JC Helper -->
+                    <div class="bg-slate-200/80 p-1.5 rounded-2xl border border-slate-300/80 flex flex-wrap gap-1.5">
+                        <button type="button" id="helper-tab-chat" onclick="switchHelperSubTab('chat')" class="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-900 text-white shadow-sm transition-all">
+                            <i class="fa-brands fa-whatsapp"></i>
+                            <span>Chat &amp; Simulator WA</span>
+                        </button>
+                        <button type="button" id="helper-tab-docs" onclick="switchHelperSubTab('docs')" class="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-white/70 transition-all">
+                            <i class="fa-solid fa-book-bookmark"></i>
+                            <span>SOP &amp; FAQ (<span id="helper-docs-count">0</span>)</span>
+                        </button>
+                        <button type="button" id="helper-tab-logs" onclick="switchHelperSubTab('logs')" class="hidden flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-white/70 transition-all">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                            <span>Log Chat WA</span>
+                        </button>
+                    </div>
+
+                    <!-- SUB-TAB 1: CHAT & SIMULATOR WHATSAPP -->
+                    <div id="helper-panel-chat" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
+                            <!-- Header Simulator WA -->
+                            <div class="px-4 sm:px-5 py-3.5 bg-emerald-700 text-white flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2.5">
+                                    <div class="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center text-base shrink-0">
+                                        <i class="fa-brands fa-whatsapp"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-bold leading-tight">JC Helper Bot</p>
+                                        <p id="helper-sim-identity" class="text-[11px] text-emerald-100">Terhubung sesuai role akun Anda</p>
+                                    </div>
+                                </div>
+                                <div id="helper-wm-sim-wrap" class="hidden flex items-center gap-2">
+                                    <label for="helper-sim-user" class="text-[11px] font-semibold text-emerald-100 whitespace-nowrap">Simulasi:</label>
+                                    <select id="helper-sim-user" onchange="updateHelperSimIdentity()" class="text-xs font-semibold bg-emerald-800 text-white border border-emerald-500/50 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-white/60 max-w-[200px]">
+                                        <option value="">Akun Saya Sendiri</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Area Pesan Chat -->
+                            <div id="helper-chat-messages" class="p-4 sm:p-5 bg-slate-50 min-h-[340px] max-h-[480px] overflow-y-auto space-y-3 flex-1">
+                                <!-- Diisi via JS -->
+                            </div>
+
+                            <!-- Quick Prompt Chips -->
+                            <div class="px-4 py-2.5 bg-white border-t border-slate-100 flex flex-wrap gap-1.5">
+                                <button type="button" onclick="sendQuickHelperPrompt('Cek pinjaman produk yang menunggu ACC')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition-colors">📦 Cek Pinjaman ACC</button>
+                                <button type="button" onclick="sendQuickHelperPrompt('ACC')" class="text-[11px] font-bold px-2.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors">✅ Uji Balas "ACC"</button>
+                                <button type="button" onclick="sendQuickHelperPrompt('Order urgent apa saja hari ini?')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition-colors">🔥 Order Urgent</button>
+                                <button type="button" onclick="sendQuickHelperPrompt('Jadwal studio dan meeting terdekat')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 transition-colors">📅 Jadwal Terdekat</button>
+                            </div>
+
+                            <!-- Form Input Pesan -->
+                            <form id="form-helper-chat" onsubmit="handleSendHelperChat(event)" class="p-3 sm:p-4 bg-white border-t border-slate-200 flex items-center gap-2">
+                                <input type="text" id="helper-chat-input" aria-label="Ketik pesan ke JC Helper" required placeholder="Ketik pertanyaan SOP/produk atau perintah ACC..." class="flex-1 px-4 py-2.5 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <button type="submit" id="btn-helper-send" class="jc-touch-btn px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors flex items-center gap-1.5 shrink-0">
+                                    <i class="fa-solid fa-paper-plane"></i>
+                                    <span class="hidden sm:inline">Kirim</span>
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- Panel Info Integrasi Webhook WhatsApp -->
+                        <div class="lg:col-span-4 space-y-4">
+                            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+                                <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                                    <i class="fa-solid fa-bolt text-emerald-600"></i>
+                                    Cara Kerja Approval Cepat WA
+                                </h3>
+                                <ol class="text-xs text-slate-600 space-y-2 list-decimal pl-4 leading-relaxed">
+                                    <li>Staf mengajukan <strong>Peminjaman Produk</strong> di portal.</li>
+                                    <li>Kapten Tim / Kepala Divisi cukup balas <strong><code class="bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded">ACC PJM-0001</code></strong> atau <strong><code class="bg-rose-50 text-rose-800 px-1.5 py-0.5 rounded">CANCEL PJM-0001</code></strong>.</li>
+                                    <li>Database Supabase langsung ter-update &amp; layar <strong>Admin Gudang</strong> berubah real-time &lt; 1 detik!</li>
+                                </ol>
+                            </div>
+
+                            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+                                <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                                    <i class="fa-solid fa-plug text-brand-600"></i>
+                                    Endpoint Webhook Siap Colok
+                                </h3>
+                                <p class="text-xs text-slate-600 leading-relaxed">Saat nomor WA kantor sudah siap (Meta Cloud API atau Fonnte/Wablas), cukup arahkan webhook ke URL berikut:</p>
+                                <div class="p-2.5 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between gap-2">
+                                    <code id="helper-webhook-url" class="text-[11px] font-bold text-slate-800 truncate">/api/whatsapp-webhook</code>
+                                    <button type="button" aria-label="Salin URL Webhook" onclick="copyHelperWebhookUrl()" class="jc-touch-btn px-2.5 py-1.5 rounded-lg bg-white hover:bg-brand-50 text-brand-700 border border-slate-200 text-xs font-bold shrink-0">
+                                        <i class="fa-regular fa-copy"></i>
+                                    </button>
+                                </div>
+                                <p class="text-[11px] text-slate-500 leading-relaxed">Tambahkan <code class="bg-slate-100 px-1 rounded">GEMINI_API_KEY</code> di Cloudflare Pages Settings → Variables and Secrets untuk mengaktifkan kecerdasan penuh <strong>Gemini 4 Hydrogen</strong>.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SUB-TAB 2: BASIS PENGETAHUAN SOP & FAQ (jc_helper_docs) -->
+                    <div id="helper-panel-docs" class="hidden space-y-4">
+                        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                            <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h3 class="text-base font-extrabold text-slate-900">Basis Pengetahuan SOP &amp; FAQ Kantor</h3>
+                                    <p class="text-xs text-slate-500 mt-0.5">Dokumen di sini langsung menjadi sumber jawaban resmi JC Helper (selain katalog Product Knowledge).</p>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <input type="text" id="filter-helper-docs-search" aria-label="Cari SOP atau FAQ" oninput="renderHelperDocs()" placeholder="Cari judul / isi SOP..." class="px-3.5 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                    <select id="filter-helper-docs-type" aria-label="Filter tipe dokumen SOP/FAQ" onchange="renderHelperDocs()" class="text-xs font-semibold border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                        <option value="ALL">Semua Tipe</option>
+                                        <option value="SOP">SOP</option>
+                                        <option value="FAQ">FAQ</option>
+                                        <option value="INFO">INFO</option>
+                                    </select>
+                                    <button type="button" id="btn-new-helper-doc" onclick="openHelperDocModal()" class="hidden inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-sm transition-colors">
+                                        <i class="fa-solid fa-plus"></i>
+                                        <span>Tambah SOP / FAQ</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="helper-docs-grid" class="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <!-- Diisi via JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SUB-TAB 3: LOG AKTIVITAS WA (KHUSUS WEBMASTER) -->
+                    <div id="helper-panel-logs" class="hidden bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div class="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+                            <div>
+                                <h3 class="text-base font-extrabold text-slate-900">Audit Log Percakapan &amp; Approval JC Helper</h3>
+                                <p class="text-xs text-slate-500">50 aktivitas terbaru dari Simulator Portal maupun WhatsApp live.</p>
+                            </div>
+                            <button type="button" onclick="loadHelperLogs()" class="jc-touch-btn px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5">
+                                <i class="fa-solid fa-arrows-rotate"></i>
+                                <span>Muat Ulang</span>
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider">
+                                        <th class="py-3 px-4">Waktu</th>
+                                        <th class="py-3 px-4">Pengirim &amp; Role</th>
+                                        <th class="py-3 px-4">Arah / Intent</th>
+                                        <th class="py-3 px-4">Isi Pesan</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="helper-logs-tbody" class="divide-y divide-slate-200 text-xs">
+                                    <tr><td colspan="4" class="py-8 text-center text-slate-500">Klik "Muat Ulang" untuk memuat log chat.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
             </main>
         </div>
     </div>
@@ -1914,6 +2102,49 @@
                     <button type="button" onclick="executeConfirmedDelete()" class="px-5 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-sm">Ya, Hapus</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Modal: Tambah / Edit SOP & FAQ JC Helper -->
+    <div id="modal-helper-doc" role="dialog" aria-modal="true" aria-labelledby="modal-helper-doc-title" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden fade-in">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 id="modal-helper-doc-title" class="font-bold text-slate-900 text-base">Tambah Dokumen SOP / FAQ JC Helper</h3>
+                <button aria-label="Tutup dialog" type="button" onclick="toggleModal('modal-helper-doc')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="form-helper-doc" onsubmit="handleSaveHelperDoc(event)" class="p-6 space-y-4">
+                <input type="hidden" id="helper-doc-id">
+                <div>
+                    <label for="helper-doc-title" class="block text-xs font-semibold text-slate-700 mb-1">Judul SOP / Pertanyaan FAQ *</label>
+                    <input type="text" id="helper-doc-title" required placeholder="Contoh: SOP Peminjaman Produk Gudang untuk Foto Katalog" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="helper-doc-type" class="block text-xs font-semibold text-slate-700 mb-1">Tipe Dokumen</label>
+                        <select id="helper-doc-type" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="SOP">SOP (Standar Operasional)</option>
+                            <option value="FAQ">FAQ (Tanya-Jawab)</option>
+                            <option value="INFO">INFO (Panduan Internal)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="helper-doc-division" class="block text-xs font-semibold text-slate-700 mb-1">Divisi Terkait</label>
+                        <input type="text" id="helper-doc-division" value="Umum" placeholder="Mis. Gudang / HRD / Desain" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+                <div>
+                    <label for="helper-doc-content" class="block text-xs font-semibold text-slate-700 mb-1">Isi Lengkap (Dibaca langsung oleh AI JC Helper) *</label>
+                    <textarea id="helper-doc-content" rows="5" required placeholder="Tuliskan aturan, langkah-langkah, atau jawaban resmi secara ringkas dan jelas..." class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+                </div>
+                <div>
+                    <label for="helper-doc-url" class="block text-xs font-semibold text-slate-700 mb-1">Link Dokumen Referensi (Opsional)</label>
+                    <input type="url" id="helper-doc-url" placeholder="https://docs.google.com/..." class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="toggleModal('modal-helper-doc')" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                    <button type="submit" class="px-5 py-2 text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white rounded-xl shadow-sm">Simpan ke JC Helper</button>
+                </div>
+            </form>
         </div>
     </div>
 

@@ -532,7 +532,8 @@ window.jcApplyRealtimeChange = function(targetName, eventType, keyField, mappedN
         announcements: () => announcements,
         jobVacancies: () => jobVacancies,
         products: () => products,
-        productLoans: () => productLoans
+        productLoans: () => productLoans,
+        helperDocs: () => helperDocs
     };
     const arr = targetMap[targetName] ? targetMap[targetName]() : null;
     if (!arr) return;
@@ -601,7 +602,11 @@ window.jcOnRealtimeRefresh = function() {
     if (changed.includes('studioBookings') && activePortalTab === 'studio') renderStudioTable();
     if (changed.includes('meetingBookings') && activePortalTab === 'meeting') renderMeetingTable();
     if (changed.includes('products') && activePortalTab === 'knowledge') renderProductGrid();
-    if (changed.includes('registeredUsers') && activePortalTab === 'webmaster') renderWebmasterUsers();
+    if (changed.includes('helperDocs')) renderHelperDocs();
+    if (changed.includes('registeredUsers')) {
+        if (activePortalTab === 'webmaster') renderWebmasterUsers();
+        populateHelperSimUsers();
+    }
     if (activePortalTab === 'webmaster') {
         populateWebmasterHistoryYears(true);
         renderWebmasterHistory();
@@ -649,6 +654,7 @@ function syncFromGoogleSheets(isManual = false) {
         jobVacancies = Array.isArray(res.jobVacancies) ? res.jobVacancies : [];
         products = Array.isArray(res.products) ? res.products : [];
         productLoans = Array.isArray(res.productLoans) ? res.productLoans : [];
+        helperDocs = Array.isArray(res.helperDocs) ? res.helperDocs : [];
 
         populateDesignYearFilter();
         populateDesignerEvalFilters(true);
@@ -703,6 +709,13 @@ function lookupDesignerWa(picName) {
 let designOrders = [];
 let products = [];
 let productLoans = [];
+let helperDocs = [];
+let activeHelperSubTab = 'chat';
+let helperChatMessages = [];
+let helperStatusLoaded = false;
+let helperWebhookFullUrl = (typeof window !== 'undefined' && window.location && window.location.origin)
+    ? `${window.location.origin}/api/whatsapp-webhook`
+    : '/api/whatsapp-webhook';
 
 // --- 4. INITIALIZATION ---
 document.addEventListener('DOMContentLoaded', () => {
@@ -802,6 +815,8 @@ function renderAll() {
     renderMeetingTable();
     renderProductGrid();
     renderProductLoansTable();
+    renderHelperDocs();
+    populateHelperSimUsers();
     renderWebmasterUsers();
     renderWebmasterHistory();
     updateDashboardStats();
@@ -963,6 +978,8 @@ function completeLogin(shouldPromptDefaultPw = true) {
 function openLoginScreen() {
     hideLoginError();
     isAuthenticatedSession = false;
+    helperStatusLoaded = false;
+    helperChatMessages = [];
     if (window.JC_CLOUD_ADAPTER && typeof window.JC_CLOUD_ADAPTER.signOut === 'function') {
         window.JC_CLOUD_ADAPTER.signOut();
     }
@@ -1108,7 +1125,7 @@ function applyRolePermissions() {
     document.getElementById('form-creator-preview').textContent = `${currentUser.name} (${currentUser.email})`;
 
     // Sembunyikan menu modul lain & tombol notif perangkat untuk Guest dan Admin Gudang
-    ['nav-design', 'nav-studio', 'nav-meeting', 'nav-knowledge', 'btn-device-notif'].forEach(elId => {
+    ['nav-design', 'nav-studio', 'nav-meeting', 'nav-knowledge', 'nav-helper', 'btn-device-notif'].forEach(elId => {
         const el = document.getElementById(elId);
         if (el) el.classList.toggle('hidden', isGuest || isAdminGudang);
     });
@@ -1117,6 +1134,19 @@ function applyRolePermissions() {
         const el = document.getElementById(elId);
         if (el) el.classList.toggle('hidden', isGuest);
     });
+
+    // Kontrol tombol & panel JC Helper sesuai RBAC
+    const canManageHelperDocs = ['WEBMASTER', 'WEB_ADMIN', 'HRD'].includes(currentUser.role);
+    const btnNewHelperDoc = document.getElementById('btn-new-helper-doc');
+    if (btnNewHelperDoc) btnNewHelperDoc.classList.toggle('hidden', !canManageHelperDocs);
+    const isWebmasterRole = currentUser.role === 'WEBMASTER';
+    const helperTabLogs = document.getElementById('helper-tab-logs');
+    if (helperTabLogs) helperTabLogs.classList.toggle('hidden', !isWebmasterRole);
+    const helperWmSimWrap = document.getElementById('helper-wm-sim-wrap');
+    if (helperWmSimWrap) helperWmSimWrap.classList.toggle('hidden', !isWebmasterRole);
+    if (!isWebmasterRole && activeHelperSubTab === 'logs') {
+        switchHelperSubTab('chat');
+    }
 
     // Banner pengingat ganti default password
     const defaultPwBanner = document.getElementById('default-password-banner');
@@ -1174,7 +1204,7 @@ function applyRolePermissions() {
 
     // Jika Admin Gudang sedang berada di tab yang dibatasi, kembalikan ke Dashboard
     if (isAdminGudang) {
-        const restrictedViews = ['view-design', 'view-studio', 'view-meeting', 'view-knowledge', 'view-webmaster'];
+        const restrictedViews = ['view-design', 'view-studio', 'view-meeting', 'view-knowledge', 'view-helper', 'view-webmaster'];
         const isOnRestricted = restrictedViews.some(vId => {
             const el = document.getElementById(vId);
             return el && !el.classList.contains('hidden');
@@ -1277,14 +1307,14 @@ function switchTab(tabName) {
         return;
     }
 
-    const tabs = ['dashboard', 'design', 'studio', 'meeting', 'knowledge', 'loan', 'webmaster'];
+    const tabs = ['dashboard', 'design', 'studio', 'meeting', 'knowledge', 'loan', 'helper', 'webmaster'];
     tabs.forEach(t => {
         const viewEl = document.getElementById(`view-${t}`);
         const navEl = document.getElementById(`nav-${t}`);
         if (viewEl) viewEl.classList.add('hidden');
         if (navEl) {
-            navEl.classList.remove('bg-brand-600', 'bg-rose-600', 'text-white', 'shadow-md', 'shadow-brand-600/20');
-            navEl.classList.add(t === 'webmaster' ? 'text-rose-300' : 'text-slate-300');
+            navEl.classList.remove('bg-brand-600', 'bg-rose-600', 'bg-emerald-600', 'text-white', 'shadow-md', 'shadow-brand-600/20');
+            navEl.classList.add(t === 'webmaster' ? 'text-rose-300' : (t === 'helper' ? 'text-emerald-300' : 'text-slate-300'));
         }
     });
 
@@ -1297,14 +1327,16 @@ function switchTab(tabName) {
     else if (tabName === 'meeting') renderMeetingTable();
     else if (tabName === 'knowledge') renderProductGrid();
     else if (tabName === 'loan') renderProductLoansTable();
+    else if (tabName === 'helper') initHelperView();
     else if (tabName === 'webmaster') {
         renderWebmasterUsers();
         renderWebmasterHistory();
     }
     const activeNav = document.getElementById(`nav-${tabName}`);
     if (activeNav) {
-        activeNav.classList.remove('text-slate-300', 'text-rose-300');
-        activeNav.classList.add(tabName === 'webmaster' ? 'bg-rose-600' : 'bg-brand-600', 'text-white', 'shadow-md');
+        activeNav.classList.remove('text-slate-300', 'text-rose-300', 'text-emerald-300');
+        const activeBg = tabName === 'webmaster' ? 'bg-rose-600' : (tabName === 'helper' ? 'bg-emerald-600' : 'bg-brand-600');
+        activeNav.classList.add(activeBg, 'text-white', 'shadow-md');
     }
 
     const titles = {
@@ -1314,6 +1346,7 @@ function switchTab(tabName) {
         meeting: ['Jadwal Ruang Meeting', 'Reservasi ruang rapat internal & koordinasi antar divisi'],
         knowledge: ['Product Knowledge', 'Katalog spesifikasi produk & panduan jawaban chat pembeli'],
         loan: ['Peminjaman Produk', 'Pengajuan pinjam barang gudang, ACC Kapten/Kepala Divisi & pelacakan pengembalian'],
+        helper: ['JC Helper AI', 'Asisten AI WhatsApp, basis pengetahuan SOP/FAQ & simulasi approval cepat'],
         webmaster: ['Dashboard Webmaster', 'Manajemen user, pengaturan role & pemantauan seluruh modul']
     };
     document.getElementById('page-title').textContent = titles[tabName][0];
@@ -1482,6 +1515,9 @@ function requestDeleteRecord(moduleType, id, labelText) {
         } else if (moduleType === 'loan') {
             const l = productLoans.find(x => String(x.id) === String(id));
             displayLabel = l ? `Peminjaman ${l.id} - ${l.productName.split('\n')[0].slice(0, 50)}` : id;
+        } else if (moduleType === 'helperDoc') {
+            const d = helperDocs.find(x => String(x.id) === String(id));
+            displayLabel = d ? `${d.docType}: ${d.title}` : id;
         }
     }
     document.getElementById('delete-confirm-text').textContent = `Anda akan menghapus "${displayLabel}". Tindakan ini tidak dapat dibatalkan.`;
@@ -1516,6 +1552,14 @@ function executeConfirmedDelete() {
         productLoans = productLoans.filter(l => String(l.id) !== String(id));
         renderProductLoansTable();
         renderDashboardLoanApprovals();
+    } else if (moduleType === 'helperDoc') {
+        helperDocs = helperDocs.filter(d => String(d.id) !== String(id));
+        renderHelperDocs();
+        if (IS_GAS_ENV) {
+            runGas('deleteHelperDocInDb', [id], res => {
+                if (res && res.success === false) syncFromGoogleSheets(false);
+            });
+        }
     }
 
     if (IS_GAS_ENV && SHEET_BY_MODULE[moduleType]) {
@@ -3924,4 +3968,488 @@ function showToast(message, type = 'info') {
         toast.style.transition = 'opacity 0.3s ease';
         setTimeout(() => toast.remove(), 300);
     }, 3200);
+}
+
+// --- 16. JC HELPER AI (ASISTEN WHATSAPP, SOP/FAQ & APPROVAL CEPAT) ---
+function initHelperView() {
+    const urlEl = document.getElementById('helper-webhook-url');
+    if (urlEl) urlEl.textContent = helperWebhookFullUrl;
+
+    populateHelperSimUsers();
+    updateHelperSimIdentity();
+    renderHelperDocs();
+    switchHelperSubTab(activeHelperSubTab || 'chat');
+
+    if (helperChatMessages.length === 0) {
+        const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
+        const canAcc = Boolean(perms.canAccLoanLeader);
+        helperChatMessages.push({
+            sender: 'bot',
+            badge: 'Sistem',
+            time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+            text: [
+                `Halo *${currentUser.name || 'Rekan JC'}* (${perms.label})! Saya *JC Helper*.`,
+                'Anda bisa langsung bertanya tentang *Product Knowledge*, *SOP/FAQ*, antrean *Job Tracker*, *Jadwal Studio/Meeting*, atau *Peminjaman Produk*.',
+                canAcc
+                    ? 'Karena role Anda berwenang melakukan ACC, Anda juga bisa menguji balas *ACC PJM-xxxx* atau *CANCEL PJM-xxxx* langsung dari simulator ini!'
+                    : 'Coba klik salah satu tombol cepat di bawah untuk langsung menguji respons JC Helper.'
+            ].join('\n\n')
+        });
+    }
+    renderHelperChatMessages();
+
+    if (!helperStatusLoaded && IS_GAS_ENV) {
+        helperStatusLoaded = true;
+        runGas('invokeJcHelperApi', ['status', {}], res => {
+            if (!res || !res.success) {
+                helperStatusLoaded = false;
+                updateHelperStatusBadges(null);
+                return;
+            }
+            if (res.webhookUrl) {
+                helperWebhookFullUrl = res.webhookUrl;
+                const el = document.getElementById('helper-webhook-url');
+                if (el) el.textContent = helperWebhookFullUrl;
+            }
+            updateHelperStatusBadges(res);
+        }, () => {
+            helperStatusLoaded = false;
+            updateHelperStatusBadges(null);
+        });
+    }
+}
+
+function updateHelperStatusBadges(statusRes) {
+    const gemEl = document.getElementById('helper-badge-gemini');
+    const waEl = document.getElementById('helper-badge-wa');
+    if (gemEl) {
+        if (statusRes && statusRes.geminiReady) {
+            const mdl = escHtml(statusRes.geminiModel || 'gemini-4-hydrogen');
+            gemEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>Gemini AI: Aktif (${mdl})</span>`;
+        } else if (statusRes) {
+            gemEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Gemini AI: Mode Ringkas (Belum Set API Key)</span>`;
+        } else {
+            gemEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>Gemini AI: Mode Lokal</span>`;
+        }
+    }
+    if (waEl) {
+        if (statusRes && statusRes.whatsappReady) {
+            waEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>Webhook WA: Terhubung Live</span>`;
+        } else {
+            waEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span><span>Webhook WA: Siap Colok</span>`;
+        }
+    }
+}
+
+function switchHelperSubTab(subTab) {
+    const isWebmaster = currentUser.role === 'WEBMASTER';
+    const target = (subTab === 'logs' && !isWebmaster) ? 'chat' : (['chat', 'docs', 'logs'].includes(subTab) ? subTab : 'chat');
+    activeHelperSubTab = target;
+
+    const panels = {
+        chat: document.getElementById('helper-panel-chat'),
+        docs: document.getElementById('helper-panel-docs'),
+        logs: document.getElementById('helper-panel-logs')
+    };
+    const btns = {
+        chat: document.getElementById('helper-tab-chat'),
+        docs: document.getElementById('helper-tab-docs'),
+        logs: document.getElementById('helper-tab-logs')
+    };
+
+    Object.keys(panels).forEach(k => {
+        if (panels[k]) panels[k].classList.toggle('hidden', k !== target);
+    });
+    Object.keys(btns).forEach(k => {
+        const b = btns[k];
+        if (!b) return;
+        const isActive = k === target;
+        b.className = `${k === 'logs' && !isWebmaster ? 'hidden ' : ''}flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all ${
+            isActive
+                ? 'font-extrabold bg-slate-900 text-white shadow-sm'
+                : 'font-bold text-slate-600 hover:bg-white/70'
+        }`;
+    });
+
+    if (target === 'docs') renderHelperDocs();
+    else if (target === 'logs' && isWebmaster) loadHelperLogs();
+}
+
+function populateHelperSimUsers() {
+    const sel = document.getElementById('helper-sim-user');
+    if (!sel) return;
+    const prevVal = sel.value;
+    const staff = registeredUsers
+        .filter(u => u.role && u.role !== 'GUEST')
+        .slice()
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    sel.innerHTML = '<option value="">Akun Saya Sendiri</option>' + staff.map(u => {
+        const roleLbl = ROLE_PERMISSIONS[u.role]?.label || u.role;
+        return `<option value="${escHtml(u.email)}">${escHtml(u.name)} (${escHtml(roleLbl)})</option>`;
+    }).join('');
+    if (prevVal && staff.some(u => u.email === prevVal)) {
+        sel.value = prevVal;
+    }
+}
+
+function getActiveHelperSimUser() {
+    const sel = document.getElementById('helper-sim-user');
+    if (currentUser.role === 'WEBMASTER' && sel && sel.value) {
+        const match = registeredUsers.find(u => u.email.toLowerCase() === sel.value.toLowerCase());
+        if (match) return match;
+    }
+    return currentUser;
+}
+
+function updateHelperSimIdentity() {
+    const el = document.getElementById('helper-sim-identity');
+    if (!el) return;
+    const actor = getActiveHelperSimUser();
+    const roleLbl = ROLE_PERMISSIONS[actor.role]?.label || actor.role;
+    const waText = actor.wa ? ` • WA ${actor.wa}` : '';
+    const isSim = actor.email && currentUser.email && actor.email.toLowerCase() !== currentUser.email.toLowerCase();
+    el.textContent = `${isSim ? 'Simulasi: ' : ''}${actor.name} (${roleLbl})${waText}`;
+}
+
+function formatWaMarkdown(rawText) {
+    return escHtml(rawText || '')
+        .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
+        .replace(/_([^_\n]+)_/g, '<em>$1</em>')
+        .replace(/\n/g, '<br>');
+}
+
+function renderHelperChatMessages() {
+    const box = document.getElementById('helper-chat-messages');
+    if (!box) return;
+    box.innerHTML = helperChatMessages.map(m => {
+        const isUser = m.sender === 'user';
+        const alignCls = isUser ? 'justify-end' : 'justify-start';
+        const bubbleCls = isUser
+            ? 'bg-emerald-600 text-white rounded-2xl rounded-br-sm'
+            : 'bg-white text-slate-800 border border-slate-200/90 rounded-2xl rounded-bl-sm';
+        const metaCls = isUser ? 'text-emerald-100' : 'text-slate-500';
+        const badgeHtml = (!isUser && m.badge)
+            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${m.badgeClass || 'bg-slate-100 text-slate-700'}">${escHtml(m.badge)}</span>`
+            : '';
+        return `
+            <div class="flex ${alignCls}">
+                <div class="max-w-[88%] sm:max-w-[78%] px-4 py-3 shadow-sm ${bubbleCls}">
+                    ${badgeHtml ? `<div class="mb-1.5 flex items-center gap-1.5">${badgeHtml}</div>` : ''}
+                    <div class="text-xs sm:text-[13px] leading-relaxed break-words">${m.isTyping ? '<span class="inline-flex items-center gap-1.5 text-slate-500"><i class="fa-solid fa-circle-notch fa-spin text-emerald-600"></i>JC Helper sedang memproses...</span>' : formatWaMarkdown(m.text)}</div>
+                    <div class="mt-1.5 text-[10px] ${metaCls} text-right">${escHtml(m.actorLabel ? `${m.actorLabel} • ` : '')}${escHtml(m.time || '')}</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+    box.scrollTop = box.scrollHeight;
+}
+
+function sendQuickHelperPrompt(promptText) {
+    const input = document.getElementById('helper-chat-input');
+    if (!input) return;
+    input.value = promptText;
+    const form = document.getElementById('form-helper-chat');
+    if (form) form.requestSubmit();
+}
+
+function handleSendHelperChat(e) {
+    e.preventDefault();
+    const input = document.getElementById('helper-chat-input');
+    const sendBtn = document.getElementById('btn-helper-send');
+    if (!input) return;
+    const msg = input.value.trim();
+    if (!msg) return;
+
+    const actor = getActiveHelperSimUser();
+    const isSim = currentUser.role === 'WEBMASTER' && actor.email && actor.email.toLowerCase() !== currentUser.email.toLowerCase();
+    const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+    helperChatMessages.push({
+        sender: 'user',
+        text: msg,
+        actorLabel: isSim ? `Simulasi: ${actor.name}` : actor.name,
+        time: nowTime
+    });
+    const typingIdx = helperChatMessages.length;
+    helperChatMessages.push({
+        sender: 'bot',
+        isTyping: true,
+        text: '',
+        time: nowTime
+    });
+    input.value = '';
+    renderHelperChatMessages();
+
+    if (!IS_GAS_ENV) {
+        helperChatMessages[typingIdx] = {
+            sender: 'bot',
+            badge: 'Offline',
+            badgeClass: 'bg-amber-100 text-amber-800',
+            text: 'JC Helper memerlukan koneksi ke server Cloudflare Pages (/api/jc-helper) dan Supabase.',
+            time: nowTime
+        };
+        renderHelperChatMessages();
+        return;
+    }
+
+    if (sendBtn) sendBtn.disabled = true;
+    const payload = {
+        message: msg,
+        simulateEmail: isSim ? actor.email : '',
+        simulatePhone: isSim ? (actor.wa || '') : ''
+    };
+
+    runGas('invokeJcHelperApi', ['chat', payload], res => {
+        if (sendBtn) sendBtn.disabled = false;
+        const replyTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        if (!res || !res.success) {
+            helperChatMessages[typingIdx] = {
+                sender: 'bot',
+                badge: 'Kendala',
+                badgeClass: 'bg-rose-100 text-rose-700',
+                text: (res && res.message) ? res.message : 'Gagal menghubungi JC Helper API.',
+                time: replyTime
+            };
+            renderHelperChatMessages();
+            return;
+        }
+
+        let badge = 'Mode Ringkas';
+        let badgeClass = 'bg-slate-100 text-slate-700';
+        if (res.actionExecuted) {
+            badge = 'Approval Cepat ⚡';
+            badgeClass = 'bg-emerald-100 text-emerald-800';
+        } else if (res.usedAi) {
+            badge = `Gemini AI (${res.model || 'gemini-4-hydrogen'})`;
+            badgeClass = 'bg-brand-100 text-brand-700';
+        } else if (res.intent && String(res.intent).includes('denied')) {
+            badge = 'RBAC Guard';
+            badgeClass = 'bg-rose-100 text-rose-700';
+        }
+
+        helperChatMessages[typingIdx] = {
+            sender: 'bot',
+            badge,
+            badgeClass,
+            text: res.reply || 'Tidak ada balasan dari JC Helper.',
+            time: replyTime
+        };
+        renderHelperChatMessages();
+    }, () => {
+        if (sendBtn) sendBtn.disabled = false;
+        const replyTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        helperChatMessages[typingIdx] = {
+            sender: 'bot',
+            badge: 'Error',
+            badgeClass: 'bg-rose-100 text-rose-700',
+            text: 'Koneksi ke endpoint /api/jc-helper gagal. Pastikan server sudah berjalan.',
+            time: replyTime
+        };
+        renderHelperChatMessages();
+    });
+}
+
+function copyHelperWebhookUrl() {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(helperWebhookFullUrl)
+            .then(() => showToast('URL Webhook WhatsApp berhasil disalin!', 'success'))
+            .catch(() => showToast('Salin manual: ' + helperWebhookFullUrl, 'info'));
+    } else {
+        showToast('URL Webhook: ' + helperWebhookFullUrl, 'info');
+    }
+}
+
+function renderHelperDocs() {
+    const countEl = document.getElementById('helper-docs-count');
+    if (countEl) countEl.textContent = helperDocs.length;
+
+    const grid = document.getElementById('helper-docs-grid');
+    if (!grid) return;
+
+    const searchQ = (document.getElementById('filter-helper-docs-search')?.value || '').trim().toLowerCase();
+    const typeF = document.getElementById('filter-helper-docs-type')?.value || 'ALL';
+    const canManage = ['WEBMASTER', 'WEB_ADMIN', 'HRD'].includes(currentUser.role);
+
+    const filtered = helperDocs.filter(d => {
+        if (typeF !== 'ALL' && d.docType !== typeF) return false;
+        if (searchQ) {
+            const hay = `${d.title} ${d.division} ${d.docType} ${d.content}`.toLowerCase();
+            if (!hay.includes(searchQ)) return false;
+        }
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        grid.innerHTML = `
+            <div class="md:col-span-2 py-12 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-300">
+                <i class="fa-solid fa-book-bookmark text-3xl text-slate-400 mb-2"></i>
+                <p class="text-sm font-bold text-slate-700">${helperDocs.length === 0 ? 'Belum ada dokumen SOP / FAQ di JC Helper' : 'Tidak ada SOP / FAQ yang cocok dengan pencarian'}</p>
+                <p class="text-xs text-slate-500 mt-1">${canManage ? 'Klik tombol "Tambah SOP / FAQ" untuk mulai melatih basis pengetahuan JC Helper.' : 'Hubungi HRD / Web Admin / Webmaster untuk menambahkan dokumen SOP baru.'}</p>
+            </div>
+        `;
+        return;
+    }
+
+    const typeStyle = {
+        SOP: 'bg-brand-50 text-brand-700 border-brand-200',
+        FAQ: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        INFO: 'bg-amber-50 text-amber-800 border-amber-200'
+    };
+
+    grid.innerHTML = filtered.map(d => {
+        const badgeCls = typeStyle[d.docType] || 'bg-slate-100 text-slate-700 border-slate-200';
+        const safeUrl = (d.sourceUrl && /^https?:\/\//i.test(d.sourceUrl)) ? d.sourceUrl : '';
+        return `
+            <article class="bg-slate-50/70 rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col justify-between gap-3 hover:border-brand-300 transition-colors">
+                <div class="space-y-2.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md border ${badgeCls}">${escHtml(d.docType)}</span>
+                            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600">${escHtml(d.division || 'Umum')}</span>
+                        </div>
+                        ${canManage ? `
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" aria-label="Edit SOP atau FAQ" onclick="openHelperDocModal('${escHtml(d.id)}')" class="jc-touch-btn p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-white transition-colors">
+                                    <i class="fa-solid fa-pen-to-square text-xs"></i>
+                                </button>
+                                <button type="button" aria-label="Hapus SOP atau FAQ" onclick="requestDeleteRecord('helperDoc', '${escHtml(d.id)}')" class="jc-touch-btn p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-white transition-colors">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                            </div>
+                        ` : ''}
+                    </div>
+                    <h4 class="text-sm font-extrabold text-slate-900 leading-snug">${escHtml(d.title)}</h4>
+                    <p class="text-xs text-slate-600 whitespace-pre-line leading-relaxed">${escHtml(d.content)}</p>
+                </div>
+                <div class="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span>Diperbarui: ${escHtml(formatTimestampShortID(d.updatedAt))}</span>
+                    ${safeUrl ? `<a href="${escHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-brand-600 hover:underline inline-flex items-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>Referensi</a>` : ''}
+                </div>
+            </article>
+        `;
+    }).join('');
+}
+
+function openHelperDocModal(docId = '') {
+    if (!['WEBMASTER', 'WEB_ADMIN', 'HRD'].includes(currentUser.role)) {
+        showToast('Hanya Webmaster, Web Admin, atau HRD yang dapat mengelola SOP/FAQ JC Helper.', 'error');
+        return;
+    }
+    const form = document.getElementById('form-helper-doc');
+    if (form) form.reset();
+    const idEl = document.getElementById('helper-doc-id');
+    const titleHeader = document.getElementById('modal-helper-doc-title');
+
+    if (docId) {
+        const doc = helperDocs.find(d => String(d.id) === String(docId));
+        if (!doc) return;
+        if (idEl) idEl.value = doc.id;
+        if (titleHeader) titleHeader.textContent = 'Edit Dokumen SOP / FAQ JC Helper';
+        document.getElementById('helper-doc-title').value = doc.title || '';
+        document.getElementById('helper-doc-type').value = doc.docType || 'SOP';
+        document.getElementById('helper-doc-division').value = doc.division || 'Umum';
+        document.getElementById('helper-doc-content').value = doc.content || '';
+        document.getElementById('helper-doc-url').value = doc.sourceUrl || '';
+    } else {
+        if (idEl) idEl.value = '';
+        if (titleHeader) titleHeader.textContent = 'Tambah Dokumen SOP / FAQ JC Helper';
+        document.getElementById('helper-doc-division').value = 'Umum';
+    }
+    toggleModal('modal-helper-doc');
+}
+
+function handleSaveHelperDoc(e) {
+    e.preventDefault();
+    if (!['WEBMASTER', 'WEB_ADMIN', 'HRD'].includes(currentUser.role)) {
+        showToast('Akses ditolak.', 'error');
+        return;
+    }
+    const docId = document.getElementById('helper-doc-id').value.trim();
+    const payload = {
+        title: document.getElementById('helper-doc-title').value.trim(),
+        docType: document.getElementById('helper-doc-type').value,
+        division: document.getElementById('helper-doc-division').value.trim() || 'Umum',
+        content: document.getElementById('helper-doc-content').value.trim(),
+        sourceUrl: document.getElementById('helper-doc-url').value.trim()
+    };
+    if (!payload.title || !payload.content) {
+        showToast('Judul dan isi SOP/FAQ wajib diisi.', 'error');
+        return;
+    }
+
+    if (!IS_GAS_ENV) {
+        if (docId) {
+            const idx = helperDocs.findIndex(d => String(d.id) === docId);
+            if (idx !== -1) helperDocs[idx] = { ...helperDocs[idx], ...payload, updatedAt: getNowTimestampISO() };
+        } else {
+            helperDocs.unshift({ id: 'DOC-' + Date.now(), ...payload, createdBy: currentUser.email, updatedAt: getNowTimestampISO() });
+        }
+        renderHelperDocs();
+        toggleModal('modal-helper-doc');
+        showToast('Dokumen SOP/FAQ tersimpan (lokal).', 'success');
+        return;
+    }
+
+    const fnName = docId ? 'updateHelperDocInDb' : 'saveHelperDocToDb';
+    const fnArgs = docId ? [docId, payload] : [payload];
+    runGas(fnName, fnArgs, res => {
+        if (!res || !res.success) return;
+        if (res.doc) {
+            const idx = helperDocs.findIndex(d => String(d.id) === String(res.doc.id));
+            if (idx !== -1) helperDocs[idx] = res.doc;
+            else helperDocs.unshift(res.doc);
+        }
+        renderHelperDocs();
+        toggleModal('modal-helper-doc');
+        showToast(docId ? 'Dokumen SOP/FAQ berhasil diperbarui!' : 'Dokumen SOP/FAQ ditambahkan ke JC Helper!', 'success');
+    });
+}
+
+function loadHelperLogs() {
+    if (currentUser.role !== 'WEBMASTER') return;
+    const tbody = document.getElementById('helper-logs-tbody');
+    if (!tbody) return;
+    if (!IS_GAS_ENV) {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-slate-500">Mode lokal: tidak terhubung ke server Supabase.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-slate-500"><i class="fa-solid fa-circle-notch fa-spin mr-1.5 text-brand-600"></i>Memuat audit log JC Helper...</td></tr>';
+
+    runGas('invokeJcHelperApi', ['list_logs', {}], res => {
+        if (!res || !res.success) {
+            tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-rose-600">${escHtml(res?.message || 'Gagal memuat log.')}</td></tr>`;
+            return;
+        }
+        const logs = Array.isArray(res.logs) ? res.logs : [];
+        if (logs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-slate-500">Belum ada aktivitas percakapan JC Helper.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = logs.map(l => {
+            const isOut = l.direction === 'outbound';
+            const dirBadge = isOut
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-sky-50 text-sky-700 border-sky-200';
+            const dtStr = l.created_at ? new Date(l.created_at).toLocaleString('id-ID', {
+                day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+            }) : '-';
+            return `
+                <tr class="hover:bg-slate-50/80 align-top">
+                    <td class="py-3 px-4 whitespace-nowrap text-slate-600 font-medium">${escHtml(dtStr)}</td>
+                    <td class="py-3 px-4 whitespace-nowrap">
+                        <p class="font-bold text-slate-800">${escHtml(l.user_email || l.phone || '-')}</p>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escHtml(l.user_role || '-')}</span>
+                    </td>
+                    <td class="py-3 px-4 whitespace-nowrap">
+                        <span class="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded border ${dirBadge}">${isOut ? 'BALASAN BOT' : 'PESAN MASUK'}</span>
+                        <p class="text-[10px] text-slate-500 mt-1">${escHtml(l.intent || '-')}</p>
+                    </td>
+                    <td class="py-3 px-4 text-slate-700 max-w-md whitespace-pre-line break-words">${escHtml((l.message || '').slice(0, 320))}${(l.message || '').length > 320 ? '…' : ''}</td>
+                </tr>
+            `;
+        }).join('');
+    }, () => {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-rose-600">Gagal menghubungi /api/jc-helper.</td></tr>';
+    });
 }

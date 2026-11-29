@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { onRequestPost as adminUsersPost } from '../webapp/functions/api/admin-users.js';
+import { onRequestPost as jcHelperPost } from '../webapp/functions/api/jc-helper.js';
+import { onRequestGet as waWebhookGet, onRequestPost as waWebhookPost } from '../webapp/functions/api/whatsapp-webhook.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -46,24 +48,40 @@ const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url || '/', `http://localhost:${PORT}`);
   const pathname = decodeURIComponent(urlObj.pathname);
 
-  // Local Cloudflare Pages Function: /api/admin-users
-  if (pathname === '/api/admin-users' && req.method === 'POST') {
+  // Local Cloudflare Pages Functions: /api/admin-users, /api/jc-helper, /api/whatsapp-webhook
+  if (pathname === '/api/admin-users' || pathname === '/api/jc-helper' || pathname === '/api/whatsapp-webhook') {
     try {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const bodyBuf = Buffer.concat(chunks);
-      const webReq = new Request(`http://localhost:${PORT}${pathname}`, {
-        method: 'POST',
+      const fullUrl = `http://localhost:${PORT}${req.url || pathname}`;
+      const webReq = new Request(fullUrl, {
+        method: req.method,
         headers: req.headers,
-        body: bodyBuf
+        body: req.method === 'GET' || req.method === 'HEAD' ? undefined : bodyBuf
       });
-      const webRes = await adminUsersPost({
-        request: webReq,
-        env: {
-          SUPABASE_URL: process.env.SUPABASE_URL || '',
-          SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY || ''
-        }
-      });
+      const workerEnv = {
+        SUPABASE_URL: process.env.SUPABASE_URL || '',
+        SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY || '',
+        GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
+        GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
+        WHATSAPP_VERIFY_TOKEN: process.env.WHATSAPP_VERIFY_TOKEN || '',
+        WHATSAPP_ACCESS_TOKEN: process.env.WHATSAPP_ACCESS_TOKEN || '',
+        WHATSAPP_PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+        WHATSAPP_WEBHOOK_SECRET: process.env.WHATSAPP_WEBHOOK_SECRET || ''
+      };
+      let webRes;
+      if (pathname === '/api/admin-users' && req.method === 'POST') {
+        webRes = await adminUsersPost({ request: webReq, env: workerEnv });
+      } else if (pathname === '/api/jc-helper' && req.method === 'POST') {
+        webRes = await jcHelperPost({ request: webReq, env: workerEnv });
+      } else if (pathname === '/api/whatsapp-webhook' && req.method === 'GET') {
+        webRes = await waWebhookGet({ request: webReq, env: workerEnv });
+      } else if (pathname === '/api/whatsapp-webhook' && req.method === 'POST') {
+        webRes = await waWebhookPost({ request: webReq, env: workerEnv });
+      } else {
+        webRes = new Response(JSON.stringify({ success: false, message: 'Method Not Allowed' }), { status: 405 });
+      }
       const text = await webRes.text();
       res.writeHead(webRes.status, Object.fromEntries(webRes.headers.entries()));
       res.end(text);

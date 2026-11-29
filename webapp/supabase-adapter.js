@@ -191,6 +191,20 @@
     };
   }
 
+  function mapHelperDocFromDb(r) {
+    return {
+      id: String(r.id || '').trim(),
+      title: String(r.title || '').trim(),
+      docType: String(r.doc_type || 'SOP').trim(),
+      division: String(r.division || 'Umum').trim(),
+      content: String(r.content || '').trim(),
+      sourceUrl: String(r.source_url || '').trim(),
+      isActive: r.is_active !== false,
+      createdBy: String(r.created_by || '').trim(),
+      updatedAt: toJakartaIsoLocal(r.updated_at || r.created_at)
+    };
+  }
+
   // Paginated fetch for >1,000 design_orders rows
   async function fetchAllDesignOrders() {
     const all = [];
@@ -247,7 +261,8 @@
       announcements: { mapper: mapAnnouncementFromDb, key: 'id', target: 'announcements' },
       job_vacancies: { mapper: mapJobFromDb, key: 'id', target: 'jobVacancies' },
       product_knowledge: { mapper: mapProductFromDb, key: 'id', target: 'products' },
-      product_loans: { mapper: mapLoanFromDb, key: 'id', target: 'productLoans' }
+      product_loans: { mapper: mapLoanFromDb, key: 'id', target: 'productLoans' },
+      jc_helper_docs: { mapper: mapHelperDocFromDb, key: 'id', target: 'helperDocs' }
     };
 
     const ch = sb.channel('jc-portal-realtime-v2');
@@ -304,6 +319,34 @@
       return {
         success: false,
         message: 'Endpoint Admin Worker (/api/admin-users) belum aktif di environment ini. Deploy ke Cloudflare Pages untuk manajemen auth penuh.'
+      };
+    }
+  }
+
+  // --- CALL CLOUDFLARE WORKER JC HELPER API ---
+  async function callJcHelperApi(action, payload) {
+    const { data: sessionData } = await sb.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) return { success: false, message: 'Sesi login diperlukan untuk menggunakan JC Helper.' };
+
+    try {
+      const res = await fetch(cfg.JC_HELPER_ENDPOINT || '/api/jc-helper', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ action, ...(payload || {}) })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, message: json.message || `JC Helper API gagal (${res.status}).` };
+      }
+      return json;
+    } catch (err) {
+      return {
+        success: false,
+        message: 'Endpoint JC Helper (/api/jc-helper) belum dapat dihubungi.'
       };
     }
   }
@@ -400,7 +443,8 @@
         designOrders,
         studioBookings,
         meetingBookings,
-        products
+        products,
+        helperDocs
       ] = await Promise.all([
         safeSelect('announcements', 'created_at', mapAnnouncementFromDb),
         safeSelect('job_vacancies', 'created_at', mapJobFromDb),
@@ -409,7 +453,8 @@
         (isLoggedIn && !isAdminGudang) ? fetchAllDesignOrders() : Promise.resolve([]),
         (isLoggedIn && !isAdminGudang) ? safeSelect('studio_bookings', 'date_iso', mapStudioFromDb) : Promise.resolve([]),
         (isLoggedIn && !isAdminGudang) ? safeSelect('meeting_bookings', 'date_iso', mapMeetingFromDb) : Promise.resolve([]),
-        (isLoggedIn && !isAdminGudang) ? safeSelect('product_knowledge', 'created_at', mapProductFromDb) : Promise.resolve([])
+        (isLoggedIn && !isAdminGudang) ? safeSelect('product_knowledge', 'created_at', mapProductFromDb) : Promise.resolve([]),
+        isLoggedIn ? safeSelect('jc_helper_docs', 'updated_at', mapHelperDocFromDb) : Promise.resolve([])
       ]);
 
       startRealtimeSubscriptions();
@@ -425,7 +470,8 @@
         announcements,
         jobVacancies,
         products,
-        productLoans
+        productLoans,
+        helperDocs
       };
     },
 
@@ -797,6 +843,44 @@
 
     async deleteUserInSheet(targetEmail) {
       return callAdminUsersApi('delete', { email: targetEmail });
+    },
+
+    async saveHelperDocToDb(docObj) {
+      const profile = await getActiveUserProfile();
+      if (!profile) return { success: false, message: 'Sesi login berakhir.' };
+      const { data, error } = await sb.from('jc_helper_docs').insert({
+        title: String(docObj.title || '').trim(),
+        doc_type: ['SOP', 'FAQ', 'INFO'].includes(docObj.docType) ? docObj.docType : 'SOP',
+        division: String(docObj.division || 'Umum').trim(),
+        content: String(docObj.content || '').trim(),
+        source_url: String(docObj.sourceUrl || '').trim(),
+        is_active: true,
+        created_by: profile.email
+      }).select('*').single();
+      if (error) return { success: false, message: error.message };
+      return { success: true, doc: mapHelperDocFromDb(data) };
+    },
+
+    async updateHelperDocInDb(docId, docObj) {
+      const { data, error } = await sb.from('jc_helper_docs').update({
+        title: String(docObj.title || '').trim(),
+        doc_type: ['SOP', 'FAQ', 'INFO'].includes(docObj.docType) ? docObj.docType : 'SOP',
+        division: String(docObj.division || 'Umum').trim(),
+        content: String(docObj.content || '').trim(),
+        source_url: String(docObj.sourceUrl || '').trim()
+      }).eq('id', String(docId)).select('*').single();
+      if (error) return { success: false, message: error.message };
+      return { success: true, doc: mapHelperDocFromDb(data) };
+    },
+
+    async deleteHelperDocInDb(docId) {
+      const { error } = await sb.from('jc_helper_docs').delete().eq('id', String(docId));
+      if (error) return { success: false, message: error.message };
+      return { success: true };
+    },
+
+    async invokeJcHelperApi(action, payload) {
+      return callJcHelperApi(action, payload);
     }
   };
 
