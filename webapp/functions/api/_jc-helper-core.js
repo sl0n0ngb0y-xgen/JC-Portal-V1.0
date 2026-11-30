@@ -361,7 +361,7 @@ async function gatherContextForSender(env, sender) {
   const [docsRes, pkRes, loansRes, ordersRes, studioRes, meetingRes, annRes, jobsRes, leavesRes] = await Promise.all([
     sbFetch(env, '/rest/v1/jc_helper_docs?is_active=eq.true&order=updated_at.desc&limit=20&select=title,doc_type,division,content'),
     !isAdminGudang
-      ? sbFetch(env, '/rest/v1/product_knowledge?order=updated_at.desc&limit=25&select=sku,name,brand,usp,specs,faq')
+      ? sbFetch(env, '/rest/v1/product_knowledge?order=updated_at.desc&limit=25&select=sku,name,brand,usp,specs,faq,reference_url')
       : Promise.resolve(null),
     sbFetch(env, '/rest/v1/product_loans?order=borrow_time.desc&limit=20&select=id,product_name,borrower,division,purpose,leader_acc,leader_acc_by,status,warehouse_acc,borrow_time,returned_at'),
     !isAdminGudang

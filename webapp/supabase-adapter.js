@@ -168,7 +168,9 @@
       creatorEmail: String(r.creator_email || '').trim().toLowerCase(),
       usp: String(r.usp || '').trim(),
       specs: String(r.specs || '').split(/\r?\n|,/).map(s => s.trim()).filter(Boolean),
-      faq: String(r.faq || '').trim()
+      faq: String(r.faq || '').trim(),
+      imageUrl: String(r.image_url || '').trim(),
+      referenceUrl: String(r.reference_url || '').trim()
     };
   }
 
@@ -458,6 +460,8 @@
       if ('USP' in updatesObj) out.usp = updatesObj.USP;
       if ('Spesifikasi' in updatesObj) out.specs = updatesObj.Spesifikasi;
       if ('FAQ' in updatesObj) out.faq = updatesObj.FAQ;
+      if ('Image_URL' in updatesObj) out.image_url = String(updatesObj.Image_URL || '').trim();
+      if ('Reference_URL' in updatesObj) out.reference_url = String(updatesObj.Reference_URL || '').trim();
     }
     return out;
   }
@@ -768,10 +772,30 @@
         creator_email: profile.email,
         usp: prodObj.usp || '',
         specs: specsText,
-        faq: prodObj.faq || ''
+        faq: prodObj.faq || '',
+        image_url: String(prodObj.imageUrl || '').trim(),
+        reference_url: String(prodObj.referenceUrl || '').trim()
       });
       if (error) return { success: false, message: error.message };
       return { success: true, id };
+    },
+
+    async uploadProductCoverImage(fileOrBlob, skuHint = 'pk') {
+      const profile = await getActiveUserProfile();
+      if (!profile) return { success: false, message: 'Sesi login berakhir.' };
+      if (!fileOrBlob) return { success: false, message: 'File foto tidak ditemukan.' };
+      const safeSku = String(skuHint || 'pk').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24) || 'pk';
+      const mime = fileOrBlob.type || 'image/jpeg';
+      const ext = mime.includes('webp') ? 'webp' : (mime.includes('png') ? 'png' : 'jpg');
+      const filePath = `${safeSku}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      const { error } = await sb.storage.from('pk-images').upload(filePath, fileOrBlob, {
+        contentType: mime,
+        cacheControl: '31536000',
+        upsert: false
+      });
+      if (error) return { success: false, message: 'Gagal upload foto cover: ' + error.message };
+      const { data: pubData } = sb.storage.from('pk-images').getPublicUrl(filePath);
+      return { success: true, publicUrl: pubData?.publicUrl || '' };
     },
 
     async saveProductLoanToSheet(loanObj) {

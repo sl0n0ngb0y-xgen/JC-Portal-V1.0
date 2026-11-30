@@ -2954,6 +2954,136 @@ function resetMeetingFilter() {
 }
 
 // --- 13. MODUL PRODUCT KNOWLEDGE ---
+const PK_BRAND_OPTIONS = ['HarvyMX', 'Freeday', 'Lainnya'];
+const pkPendingImageFiles = { add: null, edit: null };
+
+function normalizePkBrand(raw) {
+    const clean = String(raw || '').split('•')[0].trim();
+    if (/^harvymx$/i.test(clean)) return 'HarvyMX';
+    if (/^freeday$/i.test(clean)) return 'Freeday';
+    return 'Lainnya';
+}
+
+function getPkRefLinkMeta(rawUrl) {
+    const url = String(rawUrl || '').trim();
+    if (!url || !/^https?:\/\//i.test(url)) return null;
+    if (/youtube\.com|youtu\.be/i.test(url)) {
+        return { url, label: 'Video YouTube', icon: 'fa-brands fa-youtube', cls: 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100' };
+    }
+    if (/drive\.google\.com|docs\.google\.com/i.test(url)) {
+        return { url, label: 'Google Drive', icon: 'fa-brands fa-google-drive', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' };
+    }
+    return { url, label: 'Link Referensi', icon: 'fa-solid fa-arrow-up-right-from-square', cls: 'bg-brand-50 text-brand-700 border-brand-200 hover:bg-brand-100' };
+}
+
+function compressImageFileToBlob(file, maxDim = 960, quality = 0.82) {
+    return new Promise(resolve => {
+        if (!file || !file.type || !file.type.startsWith('image/')) {
+            resolve(file);
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = ev => {
+            const img = new Image();
+            img.onload = () => {
+                let w = img.width;
+                let h = img.height;
+                if (w > maxDim || h > maxDim) {
+                    const ratio = Math.min(maxDim / w, maxDim / h);
+                    w = Math.round(w * ratio);
+                    h = Math.round(h * ratio);
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+                canvas.toBlob(blob => {
+                    resolve(blob || file);
+                }, 'image/webp', quality);
+            };
+            img.onerror = () => resolve(file);
+            img.src = ev.target.result;
+        };
+        reader.onerror = () => resolve(file);
+        reader.readAsDataURL(file);
+    });
+}
+
+function setPkImagePreview(mode, srcUrl) {
+    const prefix = mode === 'edit' ? 'edit-pk-image' : 'pk-image';
+    const wrap = document.getElementById(`${prefix}-preview-wrap`);
+    const img = document.getElementById(`${prefix}-preview`);
+    if (!wrap || !img) return;
+    if (srcUrl) {
+        img.src = srcUrl;
+        wrap.classList.remove('hidden');
+    } else {
+        img.src = '';
+        wrap.classList.add('hidden');
+    }
+}
+
+function handlePkImageFileChange(e, mode) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+        showToast('Pilih file gambar (JPG, PNG, WebP, atau GIF).', 'error');
+        e.target.value = '';
+        return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+        showToast('Ukuran foto maksimal 8MB.', 'error');
+        e.target.value = '';
+        return;
+    }
+    pkPendingImageFiles[mode] = file;
+    const objUrl = URL.createObjectURL(file);
+    setPkImagePreview(mode, objUrl);
+}
+
+function handlePkImageUrlInput(mode) {
+    const prefix = mode === 'edit' ? 'edit-pk-image' : 'pk-image';
+    const urlVal = (document.getElementById(`${prefix}-url`)?.value || '').trim();
+    if (!pkPendingImageFiles[mode]) {
+        setPkImagePreview(mode, /^https?:\/\//i.test(urlVal) ? urlVal : '');
+    }
+}
+
+function clearPkImageSelection(mode) {
+    const prefix = mode === 'edit' ? 'edit-pk-image' : 'pk-image';
+    pkPendingImageFiles[mode] = null;
+    const fileEl = document.getElementById(`${prefix}-file`);
+    const urlEl = document.getElementById(`${prefix}-url`);
+    if (fileEl) fileEl.value = '';
+    if (urlEl) urlEl.value = '';
+    setPkImagePreview(mode, '');
+}
+
+async function resolvePkCoverUrlForSave(mode, skuHint) {
+    const prefix = mode === 'edit' ? 'edit-pk-image' : 'pk-image';
+    const urlInputVal = (document.getElementById(`${prefix}-url`)?.value || '').trim();
+    const pendingFile = pkPendingImageFiles[mode];
+    if (!pendingFile) {
+        return /^https?:\/\//i.test(urlInputVal) ? urlInputVal : '';
+    }
+    const compressed = await compressImageFileToBlob(pendingFile, 960, 0.82);
+    if (!IS_GAS_ENV) {
+        return new Promise(resolve => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result || '');
+            r.onerror = () => resolve('');
+            r.readAsDataURL(compressed);
+        });
+    }
+    return new Promise((resolve, reject) => {
+        runGas('uploadProductCoverImage', [compressed, skuHint], res => {
+            if (res && res.success && res.publicUrl) resolve(res.publicUrl);
+            else reject(new Error(res?.message || 'Gagal mengunggah foto cover produk.'));
+        }, err => reject(err || new Error('Gagal mengunggah foto cover produk.')));
+    });
+}
+
 function renderProductGrid() {
     const grid = document.getElementById('product-grid');
     const query = document.getElementById('search-product').value.toLowerCase().trim();
@@ -2972,21 +3102,48 @@ function renderProductGrid() {
     grid.innerHTML = filtered.map(p => {
         const canDel = canDeleteRecord(p.creatorEmail);
         const canEdit = canEditOwnedRecord(p.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreatePK);
+        const brandLabel = p.category ? p.category.split('•')[0].trim() : 'Lainnya';
+        const safeImg = (p.imageUrl && /^(https?:\/\/|data:image\/)/i.test(p.imageUrl)) ? p.imageUrl : '';
+        const refMeta = getPkRefLinkMeta(p.referenceUrl);
+
+        const coverHtml = safeImg
+            ? `<div class="relative h-44 bg-slate-100 overflow-hidden cursor-pointer" onclick="openProductDetail('${escHtml(p.id)}')">
+                   <img src="${escHtml(safeImg)}" alt="${escHtml(p.name)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                   <span class="absolute top-3 left-3 text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-slate-900/80 text-white backdrop-blur-sm">${escHtml(brandLabel)}</span>
+               </div>`
+            : `<div class="relative h-32 bg-gradient-to-br from-slate-100 to-brand-50/70 flex items-center justify-center cursor-pointer" onclick="openProductDetail('${escHtml(p.id)}')">
+                   <div class="text-center text-slate-400">
+                       <i class="fa-regular fa-image text-2xl"></i>
+                       <p class="text-[10px] font-semibold mt-1">Belum ada foto cover</p>
+                   </div>
+                   <span class="absolute top-3 left-3 text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-white/90 text-brand-700 border border-brand-200 shadow-sm">${escHtml(brandLabel)}</span>
+               </div>`;
+
         return `
-            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col justify-between hover:border-brand-300 hover:shadow-md transition-all">
+            <div class="group bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col justify-between hover:border-brand-300 hover:shadow-md transition-all">
                 <div>
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">${p.sku}</span>
-                        <div class="flex items-center gap-2">
-                            <span class="text-[11px] font-medium text-brand-600">${escHtml(p.category.split('•')[0])}</span>
-                            ${canEdit ? `<button aria-label="Edit Produk Milik Sendiri" onclick="openEditItemModal('product', '${escHtml(p.id)}')" title="Edit Produk Milik Sendiri" class="jc-touch-btn text-slate-500 hover:text-brand-600 text-xs"><i class="fa-solid fa-pen-to-square"></i></button>` : ''}
-                            ${canDel ? `<button aria-label="Hapus Item PK" onclick="requestDeleteRecord('product', '${escHtml(p.id)}')" title="Hapus Item PK" class="jc-touch-btn text-slate-500 hover:text-rose-600 text-xs"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                    ${coverHtml}
+                    <div class="p-5 pb-3">
+                        <div class="flex items-center justify-between gap-2 mb-2.5">
+                            <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">${escHtml(p.sku)}</span>
+                            <div class="flex items-center gap-1.5">
+                                ${canEdit ? `<button aria-label="Edit Produk Milik Sendiri" onclick="openEditItemModal('product', '${escHtml(p.id)}')" title="Edit Produk Milik Sendiri" class="jc-touch-btn p-1.5 text-slate-500 hover:text-brand-600 text-xs"><i class="fa-solid fa-pen-to-square"></i></button>` : ''}
+                                ${canDel ? `<button aria-label="Hapus Item PK" onclick="requestDeleteRecord('product', '${escHtml(p.id)}')" title="Hapus Item PK" class="jc-touch-btn p-1.5 text-slate-500 hover:text-rose-600 text-xs"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                            </div>
                         </div>
+                        <h3 class="font-bold text-slate-900 text-base leading-snug">${escHtml(p.name)}</h3>
+                        <p class="text-xs text-slate-600 mt-2 line-clamp-3 leading-relaxed">${escHtml(p.usp)}</p>
+                        ${refMeta ? `
+                            <div class="mt-3">
+                                <a href="${escHtml(refMeta.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-colors ${refMeta.cls}">
+                                    <i class="${refMeta.icon}"></i>
+                                    <span>${escHtml(refMeta.label)}</span>
+                                </a>
+                            </div>
+                        ` : ''}
                     </div>
-                    <h3 class="font-bold text-slate-900 text-base leading-snug">${escHtml(p.name)}</h3>
-                    <p class="text-xs text-slate-600 mt-2 line-clamp-3 leading-relaxed">${escHtml(p.usp)}</p>
                 </div>
-                <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
+                <div class="px-5 py-3.5 border-t border-slate-100 flex items-center justify-between">
                     <span class="text-[11px] text-slate-500">${p.specs.length} Poin Spesifikasi</span>
                     <button onclick="openProductDetail('${escHtml(p.id)}')" class="inline-flex items-center gap-1.5 text-xs font-bold text-brand-600 hover:text-brand-700">
                         <span>Lihat Detail &amp; FAQ</span>
@@ -3002,7 +3159,11 @@ function openEditItemModal(type, id) {
     document.getElementById('edit-item-type').value = type;
     document.getElementById('edit-item-id').value = String(id);
     const pkExtra = document.getElementById('edit-pk-extra');
-    pkExtra.classList.add('hidden');
+    const pkBrandWrap = document.getElementById('edit-pk-brand-wrap');
+    const field2Group = document.getElementById('edit-group-field2');
+    if (pkExtra) pkExtra.classList.add('hidden');
+    if (pkBrandWrap) pkBrandWrap.classList.add('hidden');
+    if (field2Group) field2Group.classList.remove('hidden');
 
     if (type === 'announcement') {
         const item = announcements.find(a => String(a.id) === String(id));
@@ -3039,19 +3200,26 @@ function openEditItemModal(type, id) {
         document.getElementById('edit-modal-title').textContent = `Edit Product Knowledge (${prod.sku})`;
         document.getElementById('edit-label-field1').textContent = 'Nama Produk *';
         document.getElementById('edit-field1').value = prod.name;
-        document.getElementById('edit-label-field2').textContent = 'Kategori & Brand *';
-        document.getElementById('edit-field2').value = prod.category;
+        if (field2Group) field2Group.classList.add('hidden');
+        if (pkBrandWrap) pkBrandWrap.classList.remove('hidden');
+        document.getElementById('edit-pk-brand').value = normalizePkBrand(prod.category);
         document.getElementById('edit-label-field3').textContent = 'Keunggulan Utama (USP) *';
         document.getElementById('edit-field3').value = prod.usp;
         pkExtra.classList.remove('hidden');
+        clearPkImageSelection('edit');
+        if (prod.imageUrl) {
+            document.getElementById('edit-pk-image-url').value = prod.imageUrl;
+            setPkImagePreview('edit', prod.imageUrl);
+        }
         document.getElementById('edit-pk-specs').value = prod.specs.join(', ');
         document.getElementById('edit-pk-faq').value = prod.faq;
+        document.getElementById('edit-pk-ref-url').value = prod.referenceUrl || '';
     }
 
     toggleModal('modal-edit-item');
 }
 
-function handleSaveEditedItem(e) {
+async function handleSaveEditedItem(e) {
     e.preventDefault();
     const type = document.getElementById('edit-item-type').value;
     const id = String(document.getElementById('edit-item-id').value);
@@ -3082,21 +3250,40 @@ function handleSaveEditedItem(e) {
     } else if (type === 'product') {
         const prod = products.find(p => String(p.id) === id);
         if (!prod || !canEditOwnedRecord(prod.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreatePK)) return;
+        const submitBtn = document.getElementById('btn-edit-item-submit');
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Menyimpan...'; }
+        let finalImgUrl = prod.imageUrl || '';
+        try {
+            finalImgUrl = await resolvePkCoverUrlForSave('edit', prod.sku);
+        } catch (err) {
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Simpan Perubahan'; }
+            showToast(err.message || 'Gagal upload foto cover.', 'error');
+            return;
+        }
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Simpan Perubahan'; }
+
+        const brandVal = document.getElementById('edit-pk-brand').value || 'Lainnya';
+        const refUrlVal = (document.getElementById('edit-pk-ref-url')?.value || '').trim();
         prod.name = val1;
-        prod.category = val2;
+        prod.category = brandVal;
         prod.usp = val3;
+        prod.imageUrl = finalImgUrl;
+        prod.referenceUrl = refUrlVal;
         const specsStr = document.getElementById('edit-pk-specs').value;
         prod.specs = specsStr.split(',').map(s => s.trim()).filter(Boolean);
         prod.faq = document.getElementById('edit-pk-faq').value.trim();
         if (IS_GAS_ENV) {
             runGas('updateOwnedRecordInSheet', ['Product_Knowledge', id, {
                 Nama_Produk: val1,
-                Brand_Toko: val2,
+                Brand_Toko: brandVal,
                 USP: val3,
                 Spesifikasi: prod.specs.join(', '),
-                FAQ: prod.faq
+                FAQ: prod.faq,
+                Image_URL: finalImgUrl,
+                Reference_URL: refUrlVal
             }]);
         }
+        clearPkImageSelection('edit');
         renderProductGrid();
     }
 
@@ -3104,7 +3291,7 @@ function handleSaveEditedItem(e) {
     showToast('Perubahan item milik Anda berhasil disimpan!', 'success');
 }
 
-function handleAddProductKnowledge(e) {
+async function handleAddProductKnowledge(e) {
     e.preventDefault();
     if (!ROLE_PERMISSIONS[currentUser.role].canCreatePK) {
         showToast('Anda tidak memiliki izin menambah item Product Knowledge.', 'error');
@@ -3112,22 +3299,38 @@ function handleAddProductKnowledge(e) {
     }
 
     const sku = document.getElementById('pk-sku').value.trim().toUpperCase();
-    const store = document.getElementById('pk-store').value;
+    const brand = document.getElementById('pk-store').value || 'Lainnya';
     const name = document.getElementById('pk-name').value.trim();
     const usp = document.getElementById('pk-usp').value.trim();
     const specsRaw = document.getElementById('pk-specs').value.trim();
     const faq = document.getElementById('pk-faq').value.trim();
+    const referenceUrl = (document.getElementById('pk-ref-url')?.value || '').trim();
+
+    const submitBtn = document.getElementById('btn-pk-submit');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Menyimpan...'; }
+
+    let imageUrl = '';
+    try {
+        imageUrl = await resolvePkCoverUrlForSave('add', sku);
+    } catch (err) {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Simpan Produk'; }
+        showToast(err.message || 'Gagal mengunggah foto produk.', 'error');
+        return;
+    }
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Simpan Produk'; }
 
     const newProd = {
         id: String(Date.now()),
         dateISO: todayStr,
         sku,
         name,
-        category: `${store} • Katalog Produk`,
+        category: brand,
         creatorEmail: currentUser.email,
         usp,
         specs: specsRaw.split(',').map(s => s.trim()).filter(Boolean),
-        faq
+        faq,
+        imageUrl,
+        referenceUrl
     };
     products.unshift(newProd);
 
@@ -3136,6 +3339,7 @@ function handleAddProductKnowledge(e) {
     }
 
     e.target.reset();
+    clearPkImageSelection('add');
     toggleModal('modal-product-add');
     renderProductGrid();
     renderWebmasterHistory();
@@ -3149,14 +3353,46 @@ function openProductDetail(id) {
 
     document.getElementById('detail-prod-sku').textContent = product.sku;
     document.getElementById('detail-prod-name').textContent = product.name;
-    document.getElementById('detail-prod-category').textContent = product.category;
+    document.getElementById('detail-prod-category').textContent = `Brand: ${product.category ? product.category.split('•')[0].trim() : 'Lainnya'}`;
     document.getElementById('detail-prod-usp').textContent = product.usp;
     document.getElementById('detail-prod-faq').textContent = product.faq;
-    document.getElementById('detail-prod-specs').innerHTML = product.specs.map(s => `<li>${s}</li>`).join('');
+    document.getElementById('detail-prod-specs').innerHTML = product.specs.map(s => `<li>${escHtml(s)}</li>`).join('');
+
+    const imgWrap = document.getElementById('detail-prod-image-wrap');
+    const imgEl = document.getElementById('detail-prod-image');
+    const safeImg = (product.imageUrl && /^(https?:\/\/|data:image\/)/i.test(product.imageUrl)) ? product.imageUrl : '';
+    if (imgWrap && imgEl) {
+        if (safeImg) {
+            imgEl.src = safeImg;
+            imgEl.alt = product.name;
+            imgWrap.classList.remove('hidden');
+        } else {
+            imgEl.src = '';
+            imgWrap.classList.add('hidden');
+        }
+    }
+
+    const refWrap = document.getElementById('detail-prod-ref-wrap');
+    const refLink = document.getElementById('detail-prod-ref-link');
+    const refIcon = document.getElementById('detail-prod-ref-icon');
+    const refLabel = document.getElementById('detail-prod-ref-label');
+    const refMeta = getPkRefLinkMeta(product.referenceUrl);
+    if (refWrap && refLink) {
+        if (refMeta) {
+            refLink.href = refMeta.url;
+            if (refIcon) refIcon.className = refMeta.icon;
+            if (refLabel) refLabel.textContent = `Buka ${refMeta.label}`;
+            refWrap.classList.remove('hidden');
+        } else {
+            refLink.href = '#';
+            refWrap.classList.add('hidden');
+        }
+    }
 
     const copyBtn = document.getElementById('btn-copy-copywriting');
     copyBtn.onclick = () => {
-        const textToCopy = `${product.name} (${product.sku})\n\nKeunggulan:\n${product.usp}\n\nSpesifikasi:\n- ${product.specs.join('\n- ')}`;
+        const refLine = refMeta ? `\n\nLink Referensi:\n${refMeta.url}` : '';
+        const textToCopy = `${product.name} (${product.sku})\nBrand: ${product.category}\n\nKeunggulan:\n${product.usp}\n\nSpesifikasi:\n- ${product.specs.join('\n- ')}${refLine}`;
         navigator.clipboard.writeText(textToCopy);
         showToast('Copywriting deskripsi produk disalin ke clipboard!', 'success');
     };

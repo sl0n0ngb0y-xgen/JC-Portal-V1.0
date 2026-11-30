@@ -1972,28 +1972,35 @@
                 <h3 id="modal-product-add-title" class="font-bold text-slate-900 text-base">Tambah Item Product Knowledge</h3>
                 <button aria-label="Tutup dialog" onclick="toggleModal('modal-product-add')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <form onsubmit="handleAddProductKnowledge(event)" class="p-6 space-y-4">
+            <form id="form-product-add" onsubmit="handleAddProductKnowledge(event)" class="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                         <label for="pk-sku" class="block text-xs font-semibold text-slate-700 mb-1">Kode SKU *</label>
-                        <input type="text" id="pk-sku" required placeholder="GDW-005" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        <input type="text" id="pk-sku" required placeholder="HVM-001" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
                     </div>
                     <div class="sm:col-span-2">
-                        <label for="pk-store" class="block text-xs font-semibold text-slate-700 mb-1">Toko / Brand *</label>
-                        <select id="pk-store" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-white">
-                            <option value="Godwin">Godwin</option>
-                            <option value="Sidji">Sidji</option>
-                            <option value="Gudang Trail">Gudang Trail</option>
-                            <option value="JSH">JSH</option>
-                            <option value="JC">JC</option>
-                            <option value="JSH Speedshop">JSH Speedshop (SPD)</option>
-                            <option value="Maxiclub">Maxiclub (MAXI)</option>
+                        <label for="pk-store" class="block text-xs font-semibold text-slate-700 mb-1">Brand *</label>
+                        <select id="pk-store" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="HarvyMX">HarvyMX</option>
+                            <option value="Freeday">Freeday</option>
+                            <option value="Lainnya">Lainnya</option>
                         </select>
                     </div>
                 </div>
                 <div>
                     <label for="pk-name" class="block text-xs font-semibold text-slate-700 mb-1">Nama Produk *</label>
                     <input type="text" id="pk-name" required placeholder="Nama lengkap produk..." class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+                <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2.5">
+                    <label for="pk-image-file" class="block text-xs font-semibold text-slate-700">Foto Produk (Cover / Thumbnail — Opsional)</label>
+                    <div id="pk-image-preview-wrap" class="hidden relative rounded-xl overflow-hidden border border-slate-200 bg-white">
+                        <img id="pk-image-preview" src="" alt="Preview cover produk" class="w-full h-40 object-cover">
+                        <button type="button" aria-label="Hapus foto cover" onclick="clearPkImageSelection('add')" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition-colors">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                    <input type="file" id="pk-image-file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="handlePkImageFileChange(event, 'add')" class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 cursor-pointer">
+                    <input type="url" id="pk-image-url" aria-label="Atau tempel URL foto cover produk" oninput="handlePkImageUrlInput('add')" placeholder="Atau tempel URL foto langsung (https://...) — opsional" class="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
                 </div>
                 <div>
                     <label for="pk-usp" class="block text-xs font-semibold text-slate-700 mb-1">Keunggulan Utama (USP) *</label>
@@ -2007,9 +2014,13 @@
                     <label for="pk-faq" class="block text-xs font-semibold text-slate-700 mb-1">Panduan Jawaban Chat Pembeli (FAQ) *</label>
                     <textarea id="pk-faq" rows="2" required placeholder="Template jawaban cepat jika pembeli bertanya..." class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
                 </div>
+                <div>
+                    <label for="pk-ref-url" class="block text-xs font-semibold text-slate-700 mb-1">Link Referensi (Google Drive / YouTube / Lainnya — Opsional)</label>
+                    <input type="url" id="pk-ref-url" placeholder="https://drive.google.com/... atau https://youtube.com/..." class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
                 <div class="pt-2 flex justify-end gap-2">
                     <button type="button" onclick="toggleModal('modal-product-add')" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
-                    <button type="submit" class="px-5 py-2 text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-xl">Simpan Produk</button>
+                    <button type="submit" id="btn-pk-submit" class="px-5 py-2 text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-xl">Simpan Produk</button>
                 </div>
             </form>
         </div>
@@ -2057,9 +2068,18 @@
                 <button aria-label="Tutup dialog" onclick="toggleModal('modal-product-detail')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+                <div id="detail-prod-image-wrap" class="hidden rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+                    <img id="detail-prod-image" src="" alt="Foto produk" class="w-full max-h-64 object-cover">
+                </div>
                 <div>
                     <h3 id="detail-prod-name" class="text-lg font-bold text-slate-900">Nama Produk</h3>
-                    <p id="detail-prod-category" class="text-xs text-slate-500 mt-0.5">Kategori</p>
+                    <p id="detail-prod-category" class="text-xs text-slate-500 mt-0.5">Brand</p>
+                </div>
+                <div id="detail-prod-ref-wrap" class="hidden">
+                    <a id="detail-prod-ref-link" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold transition-colors">
+                        <i id="detail-prod-ref-icon" class="fa-solid fa-arrow-up-right-from-square"></i>
+                        <span id="detail-prod-ref-label">Buka Link Referensi</span>
+                    </a>
                 </div>
                 <div class="bg-slate-50 p-4 rounded-xl border border-slate-200/70 space-y-2">
                     <p class="text-xs font-bold text-slate-700 uppercase tracking-wider">Keunggulan Utama (USP)</p>
@@ -2090,7 +2110,7 @@
                 <h3 id="edit-modal-title" class="font-bold text-slate-900 text-base">Edit Item</h3>
                 <button aria-label="Tutup dialog" onclick="toggleModal('modal-edit-item')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <form onsubmit="handleSaveEditedItem(event)" class="p-6 space-y-4">
+            <form onsubmit="handleSaveEditedItem(event)" class="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
                 <input type="hidden" id="edit-item-type">
                 <input type="hidden" id="edit-item-id">
 
@@ -2104,12 +2124,32 @@
                     <input type="text" id="edit-field2" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
                 </div>
 
+                <div id="edit-pk-brand-wrap" class="hidden">
+                    <label for="edit-pk-brand" class="block text-xs font-semibold text-slate-700 mb-1">Brand *</label>
+                    <select id="edit-pk-brand" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        <option value="HarvyMX">HarvyMX</option>
+                        <option value="Freeday">Freeday</option>
+                        <option value="Lainnya">Lainnya</option>
+                    </select>
+                </div>
+
                 <div>
                     <label for="edit-field3" id="edit-label-field3" class="block text-xs font-semibold text-slate-700 mb-1">Isi / Deskripsi *</label>
                     <textarea id="edit-field3" rows="3" required class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
                 </div>
 
                 <div id="edit-pk-extra" class="hidden space-y-3 pt-1 border-t border-slate-100">
+                    <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2">
+                        <label for="edit-pk-image-file" class="block text-xs font-semibold text-slate-700">Foto Produk (Cover / Thumbnail — Opsional)</label>
+                        <div id="edit-pk-image-preview-wrap" class="hidden relative rounded-xl overflow-hidden border border-slate-200 bg-white">
+                            <img id="edit-pk-image-preview" src="" alt="Preview cover produk" class="w-full h-36 object-cover">
+                            <button type="button" aria-label="Hapus foto cover" onclick="clearPkImageSelection('edit')" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition-colors">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <input type="file" id="edit-pk-image-file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="handlePkImageFileChange(event, 'edit')" class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 cursor-pointer">
+                        <input type="url" id="edit-pk-image-url" aria-label="Atau tempel URL foto cover produk" oninput="handlePkImageUrlInput('edit')" placeholder="Atau tempel URL foto (https://...)" class="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
                     <div>
                         <label for="edit-pk-specs" class="block text-xs font-semibold text-slate-700 mb-1">Spesifikasi Teknis (Pisahkan dengan koma) *</label>
                         <input type="text" id="edit-pk-specs" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
@@ -2118,11 +2158,15 @@
                         <label for="edit-pk-faq" class="block text-xs font-semibold text-slate-700 mb-1">Panduan Jawaban Chat Pembeli (FAQ) *</label>
                         <textarea id="edit-pk-faq" rows="2" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
                     </div>
+                    <div>
+                        <label for="edit-pk-ref-url" class="block text-xs font-semibold text-slate-700 mb-1">Link Referensi (Google Drive / YouTube / Lainnya — Opsional)</label>
+                        <input type="url" id="edit-pk-ref-url" placeholder="https://drive.google.com/... atau https://youtube.com/..." class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
                 </div>
 
                 <div class="pt-2 flex justify-end gap-2">
                     <button type="button" onclick="toggleModal('modal-edit-item')" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
-                    <button type="submit" class="px-5 py-2 text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white rounded-xl">Simpan Perubahan</button>
+                    <button type="submit" id="btn-edit-item-submit" class="px-5 py-2 text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white rounded-xl">Simpan Perubahan</button>
                 </div>
             </form>
         </div>
