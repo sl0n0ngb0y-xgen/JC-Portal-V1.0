@@ -1349,8 +1349,8 @@ function switchTab(tabName) {
         const navEl = document.getElementById(`nav-${t}`);
         if (viewEl) viewEl.classList.add('hidden');
         if (navEl) {
-            navEl.classList.remove('bg-brand-600', 'bg-rose-600', 'bg-emerald-600', 'bg-purple-600', 'text-white', 'shadow-md', 'shadow-brand-600/20');
-            navEl.classList.add(t === 'webmaster' ? 'text-rose-300' : (t === 'helper' ? 'text-emerald-300' : 'text-slate-300'));
+            navEl.classList.remove('bg-brand-600', 'bg-brand-700', 'bg-rose-600', 'bg-emerald-600', 'bg-purple-600', 'text-white', 'shadow-md', 'shadow-brand-600/20');
+            navEl.classList.add(t === 'webmaster' ? 'text-slate-200' : 'text-slate-300');
         }
     });
 
@@ -1371,8 +1371,8 @@ function switchTab(tabName) {
     }
     const activeNav = document.getElementById(`nav-${tabName}`);
     if (activeNav) {
-        activeNav.classList.remove('text-slate-300', 'text-rose-300', 'text-emerald-300');
-        const activeBg = tabName === 'webmaster' ? 'bg-rose-600' : (tabName === 'helper' ? 'bg-emerald-600' : (tabName === 'leave' ? 'bg-purple-600' : 'bg-brand-600'));
+        activeNav.classList.remove('text-slate-300', 'text-slate-200', 'text-rose-300', 'text-emerald-300');
+        const activeBg = tabName === 'webmaster' ? 'bg-brand-700' : 'bg-brand-600';
         activeNav.classList.add(activeBg, 'text-white', 'shadow-md');
     }
 

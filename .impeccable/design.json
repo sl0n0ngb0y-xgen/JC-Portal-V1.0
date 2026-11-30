@@ -6,15 +6,15 @@
     "colorMeta": {
       "brand-primary": {
         "role": "primary",
-        "displayName": "Electric Indigo",
-        "canonical": "#4f46e5",
-        "tonalRamp": ["#1e1b4b", "#312e81", "#3730a3", "#4338ca", "#4f46e5", "#6366f1", "#a5b4fc", "#eef2ff"]
+        "displayName": "Corporate Red",
+        "canonical": "#dc2626",
+        "tonalRamp": ["#450a0a", "#7f1d1d", "#991b1b", "#b91c1c", "#dc2626", "#ef4444", "#fca5a5", "#fef2f2"]
       },
       "sidebar-navy": {
         "role": "neutral",
-        "displayName": "Dispatch Navy",
-        "canonical": "#0f172a",
-        "tonalRamp": ["#020617", "#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#cbd5e1", "#f8fafc"]
+        "displayName": "Matte Black",
+        "canonical": "#141416",
+        "tonalRamp": ["#0a0a0b", "#141416", "#222224", "#333336", "#4b4b4f", "#666666", "#cccccc", "#f7f7f8"]
       },
       "status-warehouse": {
         "role": "secondary",

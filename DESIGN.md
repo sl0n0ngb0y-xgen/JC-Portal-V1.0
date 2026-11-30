@@ -2,28 +2,28 @@
 name: JC PORTAL
 description: Sistem desain operasional real-time untuk tim marketplace, desain, studio foto, gudang, dan HRD.
 colors:
-  brand-primary: "#4f46e5"
-  brand-hover: "#4338ca"
-  brand-soft: "#eef2ff"
-  brand-tint: "#e0e7ff"
-  brand-deep: "#1e1b4b"
-  sidebar-navy: "#0f172a"
-  surface-canvas: "#f8fafc"
+  brand-primary: "#dc2626"
+  brand-hover: "#b91c1c"
+  brand-soft: "#fef2f2"
+  brand-tint: "#fee2e2"
+  brand-deep: "#7f1d1d"
+  sidebar-navy: "#141416"
+  surface-canvas: "#f7f7f8"
   surface-card: "#ffffff"
-  border-subtle: "#e2e8f0"
-  text-primary: "#0f172a"
-  text-secondary: "#475569"
-  text-muted: "#64748b"
-  status-urgent: "#e11d48"
-  status-urgent-bg: "#fff1f2"
+  border-subtle: "#e2e2e4"
+  text-primary: "#141416"
+  text-secondary: "#4b4b4f"
+  text-muted: "#666666"
+  status-urgent: "#b91c1c"
+  status-urgent-bg: "#fef2f2"
   status-success: "#059669"
   status-success-bg: "#ecfdf5"
   status-warning: "#d97706"
   status-warning-bg: "#fffbeb"
-  status-warehouse: "#0d9488"
-  status-warehouse-bg: "#f0fdfa"
-  status-revision: "#7e22ce"
-  status-revision-bg: "#faf5ff"
+  status-warehouse: "#333336"
+  status-warehouse-bg: "#efefef"
+  status-revision: "#52525b"
+  status-revision-bg: "#f4f4f5"
 typography:
   headline:
     fontFamily: "Inter, system-ui, -apple-system, sans-serif"
@@ -106,31 +106,27 @@ Ekspresi merek hadir lewat ketajaman hierarki, konsistensi warna semantik status
 
 ## Colors
 
-Palet ini memadukan aksen indigo elektrik sebagai suara aksi primer dengan netral slate yang dingin serta spektrum warna status fungsional untuk pemindaian cepat.
+Palet korporat **Merah — Putih — Abu — Hitam** memadukan aksen merah korporat yang tegas sebagai suara aksi primer dengan netral abu-hitam matte yang bersih serta warna status fungsional untuk pemindaian cepat.
 
 ### Primary
-- **Electric Indigo** (`#4f46e5`): Tombol aksi utama, item navigasi aktif, tautan interaktif, dan cincin fokus keyboard.
-- **Deep Indigo** (`#4338ca`): State hover tombol primer dan penekanan aktif.
-- **Indigo Wash** (`#eef2ff`) & **Indigo Tint** (`#e0e7ff`): Latar highlight seleksi teks, badge role, dan permukaan aktif ringan.
+- **Corporate Red** (`#dc2626`): Tombol aksi utama, item navigasi aktif, tautan interaktif, dan cincin fokus keyboard.
+- **Deep Crimson** (`#b91c1c`): State hover tombol primer dan penekanan aktif.
+- **Blush Wash** (`#fef2f2`) & **Red Tint** (`#fee2e2`): Latar highlight seleksi teks, badge role, dan permukaan aktif ringan.
 
 ### Secondary
-- **Warehouse Teal** (`#0d9488`) & **Teal Mist** (`#f0fdfa`): Identitas khusus modul **Peminjaman Produk**, panel persetujuan pimpinan, dan penanda waktu pinjam.
-- **Urgent Crimson** (`#e11d48`) & **Crimson Tint** (`#fff1f2`): Penanda mutlak untuk order **URGENT**, aksi hapus/batal, dan kontrol Super Admin Webmaster.
 - **Approved Emerald** (`#059669`) & **Emerald Mist** (`#ecfdf5`): Status `Selesai`, `ACC (Ya)`, `Kembali ke Gudang`, dan indikator koneksi **`Realtime Live`**.
 - **Pending Amber** (`#d97706`) & **Amber Mist** (`#fffbeb`): Peringatan default password, status `Pending`, dan antrean `Menunggu ACC`.
-- **Revision Violet** (`#7e22ce`) & **Violet Mist** (`#faf5ff`): Badge revisi desain dan sub-tab **Evaluasi Staff Desain**.
+- **Urgent Crimson** (`#b91c1c`) & **Blush Tint** (`#fef2f2`): Penanda mutlak untuk order **URGENT** dan aksi hapus/batal.
 
 ### Neutral
-- **Dispatch Navy** (`#0f172a`): Latar sidebar navigasi, header tabel, dan teks utama ber-kontras tinggi.
-- **Canvas Slate** (`#f8fafc`): Latar halaman utama agar kartu putih terpisah jelas tanpa bayangan berat.
+- **Matte Black** (`#141416`): Latar sidebar navigasi, header tabel, dan teks utama ber-kontras tinggi.
+- **Canvas Gray** (`#f7f7f8`): Latar halaman utama agar kartu putih terpisah jelas tanpa bayangan berat.
 - **Pure Paper** (`#ffffff`): Permukaan kartu, tabel, input, dan dialog modal.
-- **Hairline Slate** (`#e2e8f0`): Garis pemisah struktural 1px antar kartu, baris tabel, dan border input.
-- **Ink Secondary** (`#475569`) & **Ink Muted** (`#64748b`): Teks keterangan sekunder dan metadata (rasio kontras ≥ 4,76:1 di atas putih).
+- **Hairline Gray** (`#e2e2e4`): Garis pemisah struktural 1px antar kartu, baris tabel, dan border input.
+- **Ink Secondary** (`#4b4b4f`) & **Ink Muted** (`#666666`): Teks keterangan sekunder dan metadata (rasio kontras ≥ 5,74:1 di atas putih).
 
 ### Named Rules
-**The Semantic Signal Rule.** Warna merah (`#e11d48`), hijau (`#059669`), kuning (`#d97706`), dan ungu (`#7e22ce`) hanya digunakan untuk menyatakan status operasional atau bahaya — tidak pernah dipakai sekadar hiasan.
-
-**The Single Primary Token Rule.** Seluruh elemen aksen primer menggunakan token `brand-*` (`#4f46e5`), bukan campuran acak `indigo-*` mentah.
+**The Corporate Palette Rule.** Seluruh aksen primer menggunakan merah korporat `brand-*` (`#dc2626`), permukaan memakai netral abu-hitam murni (`#141416`, `#f7f7f8`, `#ffffff`), dan tidak ada sisa warna biru/indigo mentah.
 
 ## Typography
 
