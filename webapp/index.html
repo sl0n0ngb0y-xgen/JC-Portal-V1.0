@@ -11,7 +11,7 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
-    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <link rel="icon" type="image/svg+xml" href="/logo_jc.svg">
     <title>JC PORTAL V.2.0 — Real-Time Workspace & Creative Hub</title>
     <!-- Supabase JS v2 + Adapter Real-Time -->
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -26,7 +26,19 @@
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('jc_portal_theme');
+                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                if (saved === 'dark' || (!saved && prefersDark)) {
+                    document.documentElement.classList.add('dark');
+                    var metaTheme = document.querySelector('meta[name="theme-color"]');
+                    if (metaTheme) metaTheme.setAttribute('content', '#141416');
+                }
+            } catch (e) {}
+        })();
         tailwind.config = {
+            darkMode: 'class',
             theme: {
                 extend: {
                     fontFamily: {
@@ -75,9 +87,7 @@
         <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden fade-in my-6">
             <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-brand-700 p-6 sm:p-8 text-white border-b-4 border-brand-600">
                 <div class="flex items-center gap-3 mb-3">
-                    <div class="w-11 h-11 rounded-2xl bg-brand-600 flex items-center justify-center text-white text-xl font-bold shadow-md">
-                        <i class="fa-solid fa-building-shield"></i>
-                    </div>
+                    <img src="/logo_jc.svg" alt="Logo JC PORTAL" loading="lazy" decoding="async" class="w-12 h-12 rounded-full shadow-md ring-2 ring-white/25 shrink-0 object-contain">
                     <div>
                         <span class="text-[11px] font-bold uppercase tracking-widest text-brand-300 block">Corporate Workspace &amp; Operational Hub</span>
                         <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">JC PORTAL</h2>
@@ -143,9 +153,7 @@
             <!-- Brand Header -->
             <div class="h-16 flex items-center justify-between px-6 border-b border-slate-800">
                 <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center text-white font-bold shadow-lg shadow-brand-600/30">
-                        <i class="fa-solid fa-layer-group"></i>
-                    </div>
+                    <img src="/logo_jc.svg" alt="Logo JC PORTAL" loading="lazy" decoding="async" class="w-10 h-10 rounded-full shadow-md ring-2 ring-white/15 shrink-0 object-contain">
                     <div>
                         <span class="font-bold text-white tracking-tight text-base block leading-none">JC PORTAL</span>
                         <span class="text-[11px] text-slate-400 font-medium">Workspace &amp; Creative Hub</span>
@@ -158,7 +166,7 @@
 
             <!-- Navigation Links -->
             <nav class="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
-                <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Menu Utama</p>
+                <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Menu Utama</p>
                 
                 <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all bg-brand-600 text-white shadow-md shadow-brand-600/20">
                     <i class="fa-solid fa-house w-5 text-center"></i>
@@ -279,10 +287,15 @@
                     </button>
 
                     <!-- Status Koneksi Real-Time & Tombol Sinkronisasi -->
-                    <button onclick="syncFromGoogleSheets(true)" id="btn-gas-sync" title="Sinkronkan data real-time" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border border-slate-200 px-2 sm:px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-colors whitespace-nowrap">
+                    <button type="button" onclick="syncFromGoogleSheets(true)" id="btn-gas-sync" title="Sinkronkan data real-time" class="jc-touch-btn inline-flex items-center gap-1.5 bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border border-slate-200 px-2 sm:px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-colors whitespace-nowrap">
                         <span id="gas-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
                         <span id="gas-status-text" class="hidden sm:inline">Menghubungkan...</span>
                         <i id="gas-sync-icon" class="fa-solid fa-arrows-rotate text-[11px]"></i>
+                    </button>
+
+                    <!-- Toggle Mode Gelap / Terang (Corporate Dark Mode) -->
+                    <button type="button" onclick="togglePortalTheme()" id="btn-theme-toggle" aria-label="Ubah mode terang atau gelap" aria-pressed="false" title="Mode Gelap / Terang" class="jc-touch-btn inline-flex items-center justify-center bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-600 border border-slate-200 w-8 h-8 sm:w-9 sm:h-9 rounded-full text-xs transition-colors shrink-0">
+                        <i id="theme-toggle-icon" class="fa-solid fa-moon"></i>
                     </button>
 
                     <!-- Notifikasi Perangkat (Desktop & Mobile Alert) -->
@@ -604,7 +617,7 @@
                         <form id="form-design-order" onsubmit="handleAddDesignOrder(event)" class="p-5 sm:p-6 space-y-5">
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
-                                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Produk / Campaign *</label>
+                                    <label for="order-product" class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Produk / Campaign *</label>
                                     <input type="text" id="order-product" required placeholder="Contoh: Helm Cross Trail Pro X1" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
                                 </div>
                                 <div>
@@ -2016,7 +2029,7 @@
                 <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2.5">
                     <label for="pk-image-file" class="block text-xs font-semibold text-slate-700">Foto Produk (Cover / Thumbnail — Opsional)</label>
                     <div id="pk-image-preview-wrap" class="hidden relative rounded-xl overflow-hidden border border-slate-200 bg-white">
-                        <img id="pk-image-preview" src="" alt="Preview cover produk" class="w-full h-40 object-cover">
+                        <img id="pk-image-preview" src="" alt="Preview cover produk" loading="lazy" decoding="async" class="w-full h-40 object-cover">
                         <button type="button" aria-label="Hapus foto cover" onclick="clearPkImageSelection('add')" class="jc-touch-btn absolute top-2 right-2 w-8 h-8 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition-colors">
                             <i class="fa-solid fa-xmark"></i>
                         </button>
@@ -2091,7 +2104,7 @@
             </div>
             <div class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
                 <div id="detail-prod-image-wrap" class="hidden rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
-                    <img id="detail-prod-image" src="" alt="Foto produk" class="w-full max-h-64 object-cover">
+                    <img id="detail-prod-image" src="" alt="Foto produk" loading="lazy" decoding="async" class="w-full max-h-64 object-cover">
                 </div>
                 <div>
                     <h3 id="detail-prod-name" class="text-lg font-bold text-slate-900">Nama Produk</h3>
@@ -2164,7 +2177,7 @@
                     <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2">
                         <label for="edit-pk-image-file" class="block text-xs font-semibold text-slate-700">Foto Produk (Cover / Thumbnail — Opsional)</label>
                         <div id="edit-pk-image-preview-wrap" class="hidden relative rounded-xl overflow-hidden border border-slate-200 bg-white">
-                            <img id="edit-pk-image-preview" src="" alt="Preview cover produk" class="w-full h-36 object-cover">
+                            <img id="edit-pk-image-preview" src="" alt="Preview cover produk" loading="lazy" decoding="async" class="w-full h-36 object-cover">
                             <button type="button" aria-label="Hapus foto cover" onclick="clearPkImageSelection('edit')" class="jc-touch-btn absolute top-2 right-2 w-8 h-8 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition-colors">
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
@@ -2455,7 +2468,7 @@
         <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full overflow-hidden fade-in">
             <div class="p-5 bg-gradient-to-r from-brand-600 to-slate-900 text-white flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <img src="/apple-touch-icon.png" alt="JC PORTAL" class="w-10 h-10 rounded-xl shadow-md">
+                    <img src="/apple-touch-icon.png" alt="JC PORTAL" loading="lazy" decoding="async" class="w-10 h-10 rounded-xl shadow-md">
                     <div>
                         <h3 id="modal-ios-install-title" class="text-sm font-extrabold">Install JC PORTAL di iPhone</h3>
                         <p class="text-[11px] text-brand-200">Tampil full-screen seperti aplikasi asli</p>

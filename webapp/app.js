@@ -769,7 +769,57 @@ document.addEventListener('DOMContentLoaded', () => {
         navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
     initPwaInstallSupport();
+    initPortalTheme();
 });
+
+// --- CORPORATE DARK MODE CONTROLLER ---
+function applyPortalTheme(isDark, persist = false) {
+    document.documentElement.classList.toggle('dark', Boolean(isDark));
+    const btn = document.getElementById('btn-theme-toggle');
+    const icon = document.getElementById('theme-toggle-icon');
+    if (btn) {
+        btn.setAttribute('aria-pressed', String(Boolean(isDark)));
+        btn.title = isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap';
+    }
+    if (icon) {
+        icon.className = isDark ? 'fa-solid fa-sun text-amber-400' : 'fa-solid fa-moon';
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+        metaTheme.setAttribute('content', isDark ? '#141416' : '#dc2626');
+    }
+    if (persist) {
+        try { localStorage.setItem('jc_portal_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+    }
+}
+
+function initPortalTheme() {
+    let isDark = document.documentElement.classList.contains('dark');
+    try {
+        const saved = localStorage.getItem('jc_portal_theme');
+        if (saved === 'dark') isDark = true;
+        else if (saved === 'light') isDark = false;
+    } catch (e) {}
+    applyPortalTheme(isDark, false);
+
+    if (window.matchMedia) {
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        const onSysChange = (ev) => {
+            try {
+                if (!localStorage.getItem('jc_portal_theme')) {
+                    applyPortalTheme(ev.matches, false);
+                }
+            } catch (e) {}
+        };
+        if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onSysChange);
+    }
+}
+
+function togglePortalTheme() {
+    const nextDark = !document.documentElement.classList.contains('dark');
+    applyPortalTheme(nextDark, true);
+    showToast(nextDark ? 'Mode Gelap (Corporate Dark) diaktifkan.' : 'Mode Terang diaktifkan.', 'info');
+}
 
 // --- PWA INSTALL HANDLER (ANDROID CHROME & IPHONE SAFARI) ---
 let deferredPwaPrompt = null;

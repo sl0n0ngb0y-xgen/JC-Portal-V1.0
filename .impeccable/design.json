@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-29T22:40:00+07:00",
+  "generatedAt": "2026-11-30T10:00:00+07:00",
   "title": "Design System: JC PORTAL",
   "extensions": {
     "colorMeta": {
@@ -39,6 +39,12 @@
         "displayName": "Pending Amber",
         "canonical": "#d97706",
         "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fcd34d", "#fffbeb"]
+      },
+      "dark-surface": {
+        "role": "neutral-dark",
+        "displayName": "Obsidian & Carbon Dark Mode",
+        "canonical": "#0c0c0e",
+        "tonalRamp": ["#0c0c0e", "#0d0d0f", "#161619", "#1f1f23", "#28282e", "#2b2b30", "#3a3a42", "#f4f4f6"]
       }
     },
     "typographyMeta": {
@@ -48,9 +54,9 @@
       "label": { "displayName": "Label", "purpose": "Header tabel, label KPI uppercase, dan label input." }
     },
     "shadows": [
-      { "name": "card-rest", "value": "0 1px 2px 0 rgba(15, 23, 42, 0.05)", "purpose": "Elevasi dasar kartu di atas kanvas slate." },
-      { "name": "card-hover", "value": "0 4px 12px -2px rgba(15, 23, 42, 0.08)", "purpose": "Respon elevasi saat kartu navigasi diarahkan kursor." },
-      { "name": "modal-dialog", "value": "0 20px 25px -5px rgba(15, 23, 42, 0.15)", "purpose": "Dialog modal terisolasi di atas backdrop blur." }
+      { "name": "card-rest", "value": "0 1px 2px 0 rgba(20, 20, 22, 0.05)", "purpose": "Elevasi dasar kartu di atas kanvas netral." },
+      { "name": "card-hover", "value": "0 4px 12px -2px rgba(20, 20, 22, 0.08)", "purpose": "Respon elevasi saat kartu navigasi diarahkan kursor." },
+      { "name": "modal-dialog", "value": "0 20px 25px -5px rgba(20, 20, 22, 0.18)", "purpose": "Dialog modal terisolasi di atas backdrop blur." }
     ],
     "motion": [
       { "name": "ease-out-expo", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Transisi masuk halus 220ms untuk pergantian tab & modal." }
@@ -69,7 +75,7 @@
       "refersTo": "button-primary",
       "description": "Tombol aksi utama seperti Masuk, Simpan Order, dan Buat Pengumuman.",
       "html": "<button class=\"ds-btn-primary\" type=\"button\">Simpan Order</button>",
-      "css": ".ds-btn-primary { font-family: Inter, system-ui, sans-serif; background: var(--color-brand-600, #4f46e5); color: #ffffff; font-size: 13px; font-weight: 700; padding: 10px 18px; border: none; border-radius: 12px; cursor: pointer; box-shadow: 0 2px 6px rgba(79,70,229,0.22); transition: background 0.15s ease; } .ds-btn-primary:hover { background: var(--color-brand-700, #4338ca); } .ds-btn-primary:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }"
+      "css": ".ds-btn-primary { font-family: Inter, system-ui, sans-serif; background: var(--color-brand-600, #dc2626); color: #ffffff; font-size: 13px; font-weight: 700; padding: 10px 18px; border: none; border-radius: 12px; cursor: pointer; box-shadow: 0 2px 6px rgba(220,38,38,0.22); transition: background 0.15s ease; } .ds-btn-primary:hover { background: var(--color-brand-700, #b91c1c); } .ds-btn-primary:focus-visible { outline: 2px solid #dc2626; outline-offset: 2px; }"
     },
     {
       "name": "Warehouse Action Button",
@@ -77,15 +83,15 @@
       "refersTo": "button-warehouse",
       "description": "Tombol aksi khusus modul Peminjaman Produk & persetujuan gudang.",
       "html": "<button class=\"ds-btn-warehouse\" type=\"button\">Ajukan Peminjaman</button>",
-      "css": ".ds-btn-warehouse { font-family: Inter, system-ui, sans-serif; background: var(--color-status-warehouse, #0d9488); color: #ffffff; font-size: 13px; font-weight: 700; padding: 10px 18px; border: none; border-radius: 12px; cursor: pointer; transition: background 0.15s ease; } .ds-btn-warehouse:hover { background: #0f766e; } .ds-btn-warehouse:focus-visible { outline: 2px solid #0d9488; outline-offset: 2px; }"
+      "css": ".ds-btn-warehouse { font-family: Inter, system-ui, sans-serif; background: var(--color-status-warehouse, #333336); color: #ffffff; font-size: 13px; font-weight: 700; padding: 10px 18px; border: none; border-radius: 12px; cursor: pointer; transition: background 0.15s ease; } .ds-btn-warehouse:hover { background: #141416; } .ds-btn-warehouse:focus-visible { outline: 2px solid #dc2626; outline-offset: 2px; }"
     },
     {
       "name": "Form Input",
       "kind": "input",
       "refersTo": "input-field",
-      "description": "Kolom input standar dengan ukuran aman 16px di mobile dan ring fokus indigo.",
+      "description": "Kolom input standar dengan ukuran aman 16px di mobile, dukungan Dark Mode, dan ring fokus merah korporat.",
       "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Nama produk / SKU...\" />",
-      "css": ".ds-input { font-family: Inter, system-ui, sans-serif; width: 100%; background: #ffffff; color: #0f172a; font-size: 14px; padding: 10px 14px; border: 1px solid var(--color-border, #e2e8f0); border-radius: 12px; caret-color: #4f46e5; transition: border-color 0.15s, box-shadow 0.15s; } .ds-input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.18); }"
+      "css": ".ds-input { font-family: Inter, system-ui, sans-serif; width: 100%; background: var(--color-card, #ffffff); color: var(--color-text-primary, #141416); font-size: 14px; padding: 10px 14px; border: 1px solid var(--color-border, #e2e2e4); border-radius: 12px; caret-color: #dc2626; transition: border-color 0.15s, box-shadow 0.15s; } .ds-input:focus { outline: none; border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,0.18); }"
     },
     {
       "name": "Urgent Status Chip",
@@ -93,43 +99,43 @@
       "refersTo": "badge-urgent",
       "description": "Penanda prioritas tinggi yang memindahkan order ke puncak antrean.",
       "html": "<span class=\"ds-chip-urgent\">URGENT</span>",
-      "css": ".ds-chip-urgent { font-family: Inter, system-ui, sans-serif; display: inline-flex; align-items: center; gap: 4px; background: #e11d48; color: #ffffff; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; padding: 3px 10px; border-radius: 9999px; }"
+      "css": ".ds-chip-urgent { font-family: Inter, system-ui, sans-serif; display: inline-flex; align-items: center; gap: 4px; background: #b91c1c; color: #ffffff; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; padding: 3px 10px; border-radius: 9999px; }"
     },
     {
       "name": "Operational KPI Card",
       "kind": "card",
       "refersTo": "card-surface",
-      "description": "Kartu ringkasan metrik dengan angka tabular-nums dan border 1px bersih.",
+      "description": "Kartu ringkasan metrik dengan angka tabular-nums dan border 1px bersih (Light & Dark Mode).",
       "html": "<div class=\"ds-card\"><p class=\"ds-card-label\">TOTAL ORDER</p><p class=\"ds-card-num\">108</p><p class=\"ds-card-sub\">November 2026</p></div>",
-      "css": ".ds-card { font-family: Inter, system-ui, sans-serif; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; box-shadow: 0 1px 2px rgba(15,23,42,0.05); } .ds-card-label { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: #64748b; margin: 0; } .ds-card-num { font-size: 24px; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; margin: 8px 0 2px; } .ds-card-sub { font-size: 11px; color: #64748b; margin: 0; }"
+      "css": ".ds-card { font-family: Inter, system-ui, sans-serif; background: var(--color-card, #ffffff); border: 1px solid var(--color-border, #e2e2e4); border-radius: 16px; padding: 16px; box-shadow: 0 1px 2px rgba(20,20,22,0.05); } .ds-card-label { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: var(--color-text-muted, #666666); margin: 0; } .ds-card-num { font-size: 24px; font-weight: 800; color: var(--color-text-primary, #141416); font-variant-numeric: tabular-nums; margin: 8px 0 2px; } .ds-card-sub { font-size: 11px; color: var(--color-text-muted, #666666); margin: 0; }"
     },
     {
       "name": "Sidebar Active Nav Item",
       "kind": "nav",
       "refersTo": "button-primary",
-      "description": "Item navigasi aktif di atas sidebar gelap Dispatch Navy.",
+      "description": "Item navigasi aktif di atas sidebar gelap Matte Black.",
       "html": "<button class=\"ds-nav-active\" type=\"button\"><span>Peminjaman Produk</span><span class=\"ds-nav-badge\">3</span></button>",
-      "css": ".ds-nav-active { font-family: Inter, system-ui, sans-serif; width: 100%; display: flex; align-items: center; justify-content: space-between; background: #4f46e5; color: #ffffff; font-size: 14px; font-weight: 600; padding: 10px 14px; border: none; border-radius: 12px; cursor: pointer; } .ds-nav-badge { background: rgba(255,255,255,0.2); color: #ffffff; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 9999px; }"
+      "css": ".ds-nav-active { font-family: Inter, system-ui, sans-serif; width: 100%; display: flex; align-items: center; justify-content: space-between; background: #dc2626; color: #ffffff; font-size: 14px; font-weight: 600; padding: 10px 14px; border: none; border-radius: 12px; cursor: pointer; } .ds-nav-badge { background: rgba(255,255,255,0.2); color: #ffffff; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 9999px; }"
     }
   ],
   "narrative": {
     "northStar": "The Precision Dispatch Desk",
-    "overview": "JC PORTAL adalah ruang kerja operasional berkecepatan tinggi untuk tim marketplace, desainer, studio foto, gudang, dan HRD. Kepadatan antarmuka ditata seperti meja kontrol dispatch modern: sidebar gelap yang tenang menjadi jangkar navigasi, sementara area kerja terang berlatar bersih menjaga keterbacaan angka, tenggat waktu, dan badge status dalam satu lirikan — baik di monitor kantor maupun satu tangan di layar HP gudang. Ekspresi merek hadir lewat ketajaman hierarki, konsistensi warna semantik status, dan respons instan real-time — bukan lewat dekorasi berlebihan.",
+    "overview": "JC PORTAL adalah ruang kerja operasional berkecepatan tinggi untuk tim marketplace, desainer, studio foto, gudang, dan HRD. Kepadatan antarmuka ditata seperti meja kontrol dispatch modern: sidebar gelap yang tenang menjadi jangkar navigasi, sementara area kerja terang maupun Corporate Dark Mode menjaga keterbacaan angka, tenggat waktu, dan badge status dalam satu lirikan — baik di monitor kantor maupun satu tangan di layar HP gudang. Ekspresi merek hadir lewat palet Merah-Putih-Abu-Hitam yang tegas, konsistensi warna semantik status, dan respons instan real-time — bukan lewat dekorasi berlebihan.",
     "keyCharacteristics": [
-      "Jangkar navigasi gelap yang stabil di sisi kiri dengan kanvas kerja terang ber kontras tinggi.",
-      "Warna status fungsional yang tegas dan konsisten lintas modul (URGENT merah rose, ACC/Selesai hijau emerald, Menunggu/Pending kuning amber, Gudang/Peminjaman teal, Revisi ungu).",
+      "Jangkar navigasi gelap Matte Black (#141416) yang stabil di sisi kiri dengan dukungan Light Mode bersih & Corporate Dark Mode (#0c0c0e / #161619).",
+      "Warna status fungsional yang tegas dan konsisten lintas modul (URGENT merah crimson, ACC/Selesai hijau emerald, Menunggu/Pending kuning amber, Gudang/Peminjaman teal, Revisi ungu).",
       "Numerik tabular untuk seluruh angka KPI, tanggal, jam 24H WIB, dan laporan cetak resmi.",
       "Desain mobile-first yang ramah jempol di HP (anti-zoom 16px, safe-area iOS, kartu mobile tanpa geser horizontal)."
     ],
     "rules": [
       {
-        "name": "The Semantic Signal Rule",
-        "body": "Warna merah (#e11d48), hijau (#059669), kuning (#d97706), dan ungu (#7e22ce) hanya digunakan untuk menyatakan status operasional atau bahaya — tidak pernah dipakai sekadar hiasan.",
+        "name": "The Corporate Palette Rule",
+        "body": "Seluruh aksen primer menggunakan token brand-* (#dc2626 Corporate Red), permukaan memakai netral abu-hitam murni (Light & Dark Mode), dan tidak ada sisa warna biru/indigo mentah.",
         "section": "colors"
       },
       {
-        "name": "The Single Primary Token Rule",
-        "body": "Seluruh elemen aksen primer menggunakan token brand-* (#4f46e5), bukan campuran acak indigo-* mentah.",
+        "name": "The Semantic Signal Rule",
+        "body": "Warna merah (#b91c1c), hijau (#059669), kuning (#d97706), dan ungu (#7e22ce) hanya digunakan untuk menyatakan status operasional atau bahaya — tidak pernah dipakai sekadar hiasan.",
         "section": "colors"
       },
       {
@@ -139,7 +145,7 @@
       },
       {
         "name": "The Contrast Floor Rule",
-        "body": "Teks terlemah di atas permukaan terang tidak boleh lebih pudar dari #64748b (text-slate-500, >= 4.5:1 WCAG AA), dan tidak ada teks di bawah 11px.",
+        "body": "Teks terlemah di atas permukaan terang tidak boleh lebih pudar dari #666666 (text-slate-500, >= 5.74:1 WCAG AA), di atas gelap tidak lebih pudar dari #a1a4ad, dan tidak ada teks di bawah 11px.",
         "section": "typography"
       }
     ],
