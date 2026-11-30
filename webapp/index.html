@@ -272,7 +272,7 @@
                     </button>
 
                     <!-- Notifikasi Perangkat (Desktop & Mobile Alert) -->
-                    <button onclick="requestDeviceNotificationPermission()" id="btn-device-notif" title="Aktifkan Notifikasi Perangkat Tim Desain" class="inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-700 border border-slate-200 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-full text-xs font-semibold transition-colors">
+                    <button type="button" onclick="requestDeviceNotificationPermission()" id="btn-device-notif" title="Aktifkan Notifikasi Perangkat Tim Desain" class="jc-touch-btn inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-700 border border-slate-200 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-full text-xs font-semibold transition-colors">
                         <i id="notif-bell-icon" class="fa-solid fa-bell text-amber-500"></i>
                         <span id="notif-status-text" class="hidden md:inline">Notif Perangkat</span>
                     </button>
@@ -460,7 +460,7 @@
                                         <p id="announcement-subtitle" class="text-xs text-slate-500">Informasi resmi operasional, promo &amp; kebijakan internal</p>
                                     </div>
                                 </div>
-                                <button id="btn-new-announcement" onclick="toggleModal('modal-announcement')" class="inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition-colors shadow-sm">
+                                <button type="button" id="btn-new-announcement" onclick="toggleModal('modal-announcement')" class="inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition-colors shadow-sm">
                                     <i class="fa-solid fa-plus"></i>
                                     <span>Buat Pengumuman</span>
                                 </button>
@@ -482,7 +482,7 @@
                                         <p class="text-xs text-slate-500">Posisi terbuka &amp; program referral karyawan</p>
                                     </div>
                                 </div>
-                                <button id="btn-new-job" onclick="toggleModal('modal-job-vacancy')" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-xl transition-colors shadow-sm">
+                                <button type="button" id="btn-new-job" onclick="toggleModal('modal-job-vacancy')" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-xl transition-colors shadow-sm">
                                     <i class="fa-solid fa-plus"></i>
                                     <span>Tambah Loker</span>
                                 </button>
@@ -649,7 +649,7 @@
 
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Keterangan Lain / Copywriting / Harga Coret *</label>
+                                    <label for="order-notes" class="block text-xs font-semibold text-slate-700 mb-1.5">Keterangan Lain / Copywriting / Harga Coret *</label>
                                     <textarea id="order-notes" rows="2" required placeholder="Tuliskan detail teks promo, diskon, ukuran khusus, atau catatan tambahan..." class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
                                 </div>
                                 <div>
@@ -661,7 +661,7 @@
 
                             <!-- Urgent Priority Toggle & Submit -->
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                                <label for="wm-user-name" class="cursor-pointer inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100/70 transition-colors select-none">
+                                <label for="order-urgent" class="cursor-pointer inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100/70 transition-colors select-none">
                                     <input aria-label="Order Urgent" type="checkbox" id="order-urgent" class="w-4 h-4 rounded text-rose-600 focus:ring-rose-500">
                                     <span class="text-xs font-bold text-rose-700 flex items-center gap-1.5">
                                         <i class="fa-solid fa-fire text-rose-600"></i> Tandai sebagai URGENT (Prioritas Tinggi + Notif Perangkat)
@@ -999,7 +999,7 @@
                             <div class="flex flex-wrap items-center gap-2.5">
                                 <input aria-label="Filter Studio Date" type="date" id="filter-studio-date" onchange="renderStudioTable()" class="text-xs border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
                                 <button onclick="resetStudioFilter()" class="text-xs font-medium text-slate-600 hover:text-slate-900 px-2.5 py-2">Semua Tanggal</button>
-                                <button id="btn-booking-studio" onclick="toggleModal('modal-studio')" class="inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
+                                <button type="button" id="btn-booking-studio" onclick="toggleModal('modal-studio')" class="inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
                                     <i class="fa-solid fa-plus"></i>
                                     <span>Booking Studio</span>
                                 </button>
@@ -1046,7 +1046,7 @@
                                 </select>
                                 <input aria-label="Filter Meeting Date" type="date" id="filter-meeting-date" onchange="renderMeetingTable()" class="text-xs border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
                                 <button onclick="resetMeetingFilter()" class="text-xs font-medium text-slate-600 hover:text-slate-900 px-2.5 py-2">Semua Tanggal</button>
-                                <button id="btn-booking-meeting" onclick="toggleModal('modal-meeting')" class="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
+                                <button type="button" id="btn-booking-meeting" onclick="toggleModal('modal-meeting')" class="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
                                     <i class="fa-solid fa-plus"></i>
                                     <span>Booking Ruang Meeting</span>
                                 </button>
@@ -1089,7 +1089,7 @@
                                 <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
                                 <input aria-label="Cari nama produk / SKU..." type="text" id="search-product" oninput="renderProductGrid()" placeholder="Cari nama produk / SKU..." class="w-full pl-9 pr-3.5 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
                             </div>
-                            <button id="btn-new-product" onclick="toggleModal('modal-product-add')" class="inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold px-4 py-2 rounded-xl transition-colors shadow-sm shrink-0">
+                            <button type="button" id="btn-new-product" onclick="openNewProductModal()" class="inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold px-4 py-2 rounded-xl transition-colors shadow-sm shrink-0">
                                 <i class="fa-solid fa-plus"></i>
                                 <span>Tambah Item PK</span>
                             </button>
@@ -1337,7 +1337,11 @@
                                 <input aria-label="Cari karyawan di rekap cuti" type="text" id="filter-leave-quota-search" oninput="renderLeaveQuotaSummary()" placeholder="Cari nama karyawan..." class="pl-8 pr-3 py-2 text-xs font-medium border border-slate-200 rounded-xl bg-slate-50 focus:bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500 w-52">
                             </div>
                         </div>
-                        <div class="overflow-x-auto">
+                        <!-- Kartu Mobile Rekap Sisa Cuti (< md) -->
+                        <div id="leave-quota-mobile-cards" class="md:hidden no-print divide-y divide-slate-200">
+                            <!-- Diisi via JS -->
+                        </div>
+                        <div class="hidden md:block print-show-block overflow-x-auto">
                             <table class="w-full text-left border-collapse">
                                 <thead>
                                     <tr class="bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider">
@@ -1742,7 +1746,11 @@
                                 <span>Muat Ulang</span>
                             </button>
                         </div>
-                        <div class="overflow-x-auto">
+                        <!-- Kartu Mobile Audit Log Chat WA (< md) -->
+                        <div id="helper-logs-mobile-cards" class="md:hidden no-print divide-y divide-slate-200">
+                            <div class="p-6 text-center text-xs text-slate-500">Klik "Muat Ulang" untuk memuat log chat.</div>
+                        </div>
+                        <div class="hidden md:block print-show-block overflow-x-auto">
                             <table class="w-full text-left border-collapse">
                                 <thead>
                                     <tr class="bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider">
@@ -1773,7 +1781,7 @@
         <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden fade-in">
             <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 id="modal-announcement-title" class="font-bold text-slate-900 text-base">Buat Pengumuman Kantor</h3>
-                <button aria-label="Tutup dialog" onclick="toggleModal('modal-announcement')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" aria-label="Tutup dialog" onclick="toggleModal('modal-announcement')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <form onsubmit="handleAddAnnouncement(event)" class="p-6 space-y-4">
                 <div>
@@ -1805,7 +1813,7 @@
         <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden fade-in">
             <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 id="modal-job-vacancy-title" class="font-bold text-slate-900 text-base">Tambah Info Lowongan Pekerjaan</h3>
-                <button aria-label="Tutup dialog" onclick="toggleModal('modal-job-vacancy')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" aria-label="Tutup dialog" onclick="toggleModal('modal-job-vacancy')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <form onsubmit="handleAddJobVacancy(event)" class="p-6 space-y-4">
                 <div>
@@ -1843,7 +1851,7 @@
         <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden fade-in">
             <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 id="modal-studio-title" class="font-bold text-slate-900 text-base">Booking Jadwal Studio Foto</h3>
-                <button aria-label="Tutup dialog" onclick="toggleModal('modal-studio')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" aria-label="Tutup dialog" onclick="toggleModal('modal-studio')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <form onsubmit="handleAddStudioBooking(event)" class="p-6 space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1909,7 +1917,7 @@
         <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden fade-in">
             <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 id="modal-meeting-title" class="font-bold text-slate-900 text-base">Booking Ruang Meeting</h3>
-                <button aria-label="Tutup dialog" onclick="toggleModal('modal-meeting')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" aria-label="Tutup dialog" onclick="toggleModal('modal-meeting')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <form onsubmit="handleAddMeetingBooking(event)" class="p-6 space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1970,7 +1978,7 @@
         <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden fade-in">
             <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 id="modal-product-add-title" class="font-bold text-slate-900 text-base">Tambah Item Product Knowledge</h3>
-                <button aria-label="Tutup dialog" onclick="toggleModal('modal-product-add')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" aria-label="Tutup dialog" onclick="toggleModal('modal-product-add')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <form id="form-product-add" onsubmit="handleAddProductKnowledge(event)" class="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1995,7 +2003,7 @@
                     <label for="pk-image-file" class="block text-xs font-semibold text-slate-700">Foto Produk (Cover / Thumbnail — Opsional)</label>
                     <div id="pk-image-preview-wrap" class="hidden relative rounded-xl overflow-hidden border border-slate-200 bg-white">
                         <img id="pk-image-preview" src="" alt="Preview cover produk" class="w-full h-40 object-cover">
-                        <button type="button" aria-label="Hapus foto cover" onclick="clearPkImageSelection('add')" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition-colors">
+                        <button type="button" aria-label="Hapus foto cover" onclick="clearPkImageSelection('add')" class="jc-touch-btn absolute top-2 right-2 w-8 h-8 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition-colors">
                             <i class="fa-solid fa-xmark"></i>
                         </button>
                     </div>
@@ -2034,7 +2042,7 @@
                     <h3 id="modal-revision-title" class="font-bold text-slate-900 text-base">Catatan &amp; Riwayat Revisi Desain</h3>
                     <p id="rev-modal-subtitle" class="text-xs text-purple-700 font-semibold mt-0.5">ORD-000</p>
                 </div>
-                <button aria-label="Tutup dialog" onclick="toggleModal('modal-revision')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" aria-label="Tutup dialog" onclick="toggleModal('modal-revision')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
                 <div>
@@ -2065,7 +2073,7 @@
         <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden fade-in">
             <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <span id="detail-prod-sku" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700">SKU</span>
-                <button aria-label="Tutup dialog" onclick="toggleModal('modal-product-detail')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" aria-label="Tutup dialog" onclick="toggleModal('modal-product-detail')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
                 <div id="detail-prod-image-wrap" class="hidden rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
@@ -2097,7 +2105,7 @@
                     <button id="btn-copy-copywriting" class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700">
                         <i class="fa-regular fa-copy"></i> Copy Deskripsi Produk
                     </button>
-                    <button onclick="toggleModal('modal-product-detail')" class="px-5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-xl">Tutup</button>
+                    <button type="button" onclick="toggleModal('modal-product-detail')" class="px-5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-xl">Tutup</button>
                 </div>
             </div>
         </div>
@@ -2108,7 +2116,7 @@
         <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden fade-in">
             <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 id="edit-modal-title" class="font-bold text-slate-900 text-base">Edit Item</h3>
-                <button aria-label="Tutup dialog" onclick="toggleModal('modal-edit-item')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" aria-label="Tutup dialog" onclick="toggleModal('modal-edit-item')" class="jc-touch-btn text-slate-500 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <form onsubmit="handleSaveEditedItem(event)" class="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
                 <input type="hidden" id="edit-item-type">
@@ -2143,7 +2151,7 @@
                         <label for="edit-pk-image-file" class="block text-xs font-semibold text-slate-700">Foto Produk (Cover / Thumbnail — Opsional)</label>
                         <div id="edit-pk-image-preview-wrap" class="hidden relative rounded-xl overflow-hidden border border-slate-200 bg-white">
                             <img id="edit-pk-image-preview" src="" alt="Preview cover produk" class="w-full h-36 object-cover">
-                            <button type="button" aria-label="Hapus foto cover" onclick="clearPkImageSelection('edit')" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition-colors">
+                            <button type="button" aria-label="Hapus foto cover" onclick="clearPkImageSelection('edit')" class="jc-touch-btn absolute top-2 right-2 w-8 h-8 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition-colors">
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
                         </div>

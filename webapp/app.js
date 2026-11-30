@@ -2956,6 +2956,18 @@ function resetMeetingFilter() {
 // --- 13. MODUL PRODUCT KNOWLEDGE ---
 const PK_BRAND_OPTIONS = ['HarvyMX', 'Freeday', 'Lainnya'];
 const pkPendingImageFiles = { add: null, edit: null };
+const pkPreviewObjectUrls = { add: '', edit: '' };
+
+function openNewProductModal() {
+    if (!ROLE_PERMISSIONS[currentUser.role].canCreatePK) {
+        showToast('Anda tidak memiliki izin menambah item Product Knowledge.', 'error');
+        return;
+    }
+    const form = document.getElementById('form-product-add');
+    if (form) form.reset();
+    clearPkImageSelection('add');
+    toggleModal('modal-product-add');
+}
 
 function normalizePkBrand(raw) {
     const clean = String(raw || '').split('•')[0].trim();
@@ -3037,8 +3049,13 @@ function handlePkImageFileChange(e, mode) {
         e.target.value = '';
         return;
     }
+    if (pkPreviewObjectUrls[mode]) {
+        URL.revokeObjectURL(pkPreviewObjectUrls[mode]);
+        pkPreviewObjectUrls[mode] = '';
+    }
     pkPendingImageFiles[mode] = file;
     const objUrl = URL.createObjectURL(file);
+    pkPreviewObjectUrls[mode] = objUrl;
     setPkImagePreview(mode, objUrl);
 }
 
@@ -3052,6 +3069,10 @@ function handlePkImageUrlInput(mode) {
 
 function clearPkImageSelection(mode) {
     const prefix = mode === 'edit' ? 'edit-pk-image' : 'pk-image';
+    if (pkPreviewObjectUrls[mode]) {
+        URL.revokeObjectURL(pkPreviewObjectUrls[mode]);
+        pkPreviewObjectUrls[mode] = '';
+    }
     pkPendingImageFiles[mode] = null;
     const fileEl = document.getElementById(`${prefix}-file`);
     const urlEl = document.getElementById(`${prefix}-url`);
@@ -3107,17 +3128,17 @@ function renderProductGrid() {
         const refMeta = getPkRefLinkMeta(p.referenceUrl);
 
         const coverHtml = safeImg
-            ? `<div class="relative h-44 bg-slate-100 overflow-hidden cursor-pointer" onclick="openProductDetail('${escHtml(p.id)}')">
+            ? `<button type="button" aria-label="Lihat detail produk ${escHtml(p.name)}" onclick="openProductDetail('${escHtml(p.id)}')" class="block w-full text-left relative h-44 bg-slate-100 overflow-hidden cursor-pointer">
                    <img src="${escHtml(safeImg)}" alt="${escHtml(p.name)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                    <span class="absolute top-3 left-3 text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-slate-900/80 text-white backdrop-blur-sm">${escHtml(brandLabel)}</span>
-               </div>`
-            : `<div class="relative h-32 bg-gradient-to-br from-slate-100 to-brand-50/70 flex items-center justify-center cursor-pointer" onclick="openProductDetail('${escHtml(p.id)}')">
-                   <div class="text-center text-slate-400">
+               </button>`
+            : `<button type="button" aria-label="Lihat detail produk ${escHtml(p.name)}" onclick="openProductDetail('${escHtml(p.id)}')" class="w-full relative h-32 bg-gradient-to-br from-slate-100 to-brand-50/70 flex items-center justify-center cursor-pointer">
+                   <div class="text-center text-slate-500">
                        <i class="fa-regular fa-image text-2xl"></i>
-                       <p class="text-[10px] font-semibold mt-1">Belum ada foto cover</p>
+                       <p class="text-[11px] font-semibold mt-1">Belum ada foto cover</p>
                    </div>
                    <span class="absolute top-3 left-3 text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-white/90 text-brand-700 border border-brand-200 shadow-sm">${escHtml(brandLabel)}</span>
-               </div>`;
+               </button>`;
 
         return `
             <div class="group bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col justify-between hover:border-brand-300 hover:shadow-md transition-all">
@@ -4252,7 +4273,7 @@ function showToast(message, type = 'info') {
     };
 
     toast.className = `${colors[type]} px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center gap-3 pointer-events-auto fade-in`;
-    toast.innerHTML = `<i class="fa-solid ${icons[type]} text-sm"></i><span>${message}</span>`;
+    toast.innerHTML = `<i class="fa-solid ${icons[type]} text-sm"></i><span>${escHtml(message)}</span>`;
 
     container.appendChild(toast);
     setTimeout(() => {
@@ -4422,14 +4443,14 @@ function renderHelperChatMessages() {
             : 'bg-white text-slate-800 border border-slate-200/90 rounded-2xl rounded-bl-sm';
         const metaCls = isUser ? 'text-emerald-100' : 'text-slate-500';
         const badgeHtml = (!isUser && m.badge)
-            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${m.badgeClass || 'bg-slate-100 text-slate-700'}">${escHtml(m.badge)}</span>`
+            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${m.badgeClass || 'bg-slate-100 text-slate-700'}">${escHtml(m.badge)}</span>`
             : '';
         return `
             <div class="flex ${alignCls}">
                 <div class="max-w-[88%] sm:max-w-[78%] px-4 py-3 shadow-sm ${bubbleCls}">
                     ${badgeHtml ? `<div class="mb-1.5 flex items-center gap-1.5">${badgeHtml}</div>` : ''}
                     <div class="text-xs sm:text-[13px] leading-relaxed break-words">${m.isTyping ? '<span class="inline-flex items-center gap-1.5 text-slate-500"><i class="fa-solid fa-circle-notch fa-spin text-emerald-600"></i>JC Helper sedang memproses...</span>' : formatWaMarkdown(m.text)}</div>
-                    <div class="mt-1.5 text-[10px] ${metaCls} text-right">${escHtml(m.actorLabel ? `${m.actorLabel} • ` : '')}${escHtml(m.time || '')}</div>
+                    <div class="mt-1.5 text-[11px] ${metaCls} text-right">${escHtml(m.actorLabel ? `${m.actorLabel} • ` : '')}${escHtml(m.time || '')}</div>
                 </div>
             </div>
         `;
@@ -4589,7 +4610,7 @@ function renderHelperDocs() {
     if (filtered.length === 0) {
         grid.innerHTML = `
             <div class="md:col-span-2 py-12 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-300">
-                <i class="fa-solid fa-book-bookmark text-3xl text-slate-400 mb-2"></i>
+                <i class="fa-solid fa-book-bookmark text-3xl text-slate-500 mb-2"></i>
                 <p class="text-sm font-bold text-slate-700">${helperDocs.length === 0 ? 'Belum ada dokumen SOP / FAQ di JC Helper' : 'Tidak ada SOP / FAQ yang cocok dengan pencarian'}</p>
                 <p class="text-xs text-slate-500 mt-1">${canManage ? 'Klik tombol "Tambah SOP / FAQ" untuk mulai melatih basis pengetahuan JC Helper.' : 'Hubungi HRD / Web Admin / Webmaster untuk menambahkan dokumen SOP baru.'}</p>
             </div>
@@ -4630,7 +4651,7 @@ function renderHelperDocs() {
                 </div>
                 <div class="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                     <span>Diperbarui: ${escHtml(formatTimestampShortID(d.updatedAt))}</span>
-                    ${safeUrl ? `<a href="${escHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-brand-600 hover:underline inline-flex items-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>Referensi</a>` : ''}
+                    ${safeUrl ? `<a href="${escHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-brand-600 hover:underline inline-flex items-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square text-[11px]"></i>Referensi</a>` : ''}
                 </div>
             </article>
         `;
@@ -4715,21 +4736,27 @@ function handleSaveHelperDoc(e) {
 function loadHelperLogs() {
     if (currentUser.role !== 'WEBMASTER') return;
     const tbody = document.getElementById('helper-logs-tbody');
+    const mobileCards = document.getElementById('helper-logs-mobile-cards');
     if (!tbody) return;
     if (!IS_GAS_ENV) {
         tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-slate-500">Mode lokal: tidak terhubung ke server Supabase.</td></tr>';
+        if (mobileCards) mobileCards.innerHTML = '<div class="p-6 text-center text-xs text-slate-500">Mode lokal: tidak terhubung ke server Supabase.</div>';
         return;
     }
     tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-slate-500"><i class="fa-solid fa-circle-notch fa-spin mr-1.5 text-brand-600"></i>Memuat audit log JC Helper...</td></tr>';
+    if (mobileCards) mobileCards.innerHTML = '<div class="p-6 text-center text-xs text-slate-500"><i class="fa-solid fa-circle-notch fa-spin mr-1.5 text-brand-600"></i>Memuat audit log JC Helper...</div>';
 
     runGas('invokeJcHelperApi', ['list_logs', {}], res => {
         if (!res || !res.success) {
-            tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-rose-600">${escHtml(res?.message || 'Gagal memuat log.')}</td></tr>`;
+            const errTxt = escHtml(res?.message || 'Gagal memuat log.');
+            tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-rose-600">${errTxt}</td></tr>`;
+            if (mobileCards) mobileCards.innerHTML = `<div class="p-6 text-center text-xs text-rose-600">${errTxt}</div>`;
             return;
         }
         const logs = Array.isArray(res.logs) ? res.logs : [];
         if (logs.length === 0) {
             tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-slate-500">Belum ada aktivitas percakapan JC Helper.</td></tr>';
+            if (mobileCards) mobileCards.innerHTML = '<div class="p-6 text-center text-xs text-slate-500">Belum ada aktivitas percakapan JC Helper.</div>';
             return;
         }
         tbody.innerHTML = logs.map(l => {
@@ -4743,26 +4770,59 @@ function loadHelperLogs() {
             const msgText = l.message_text || l.message || '';
             const phoneOrEmail = l.user_email || l.wa_phone || l.phone || '-';
             const reasonHint = l.action_payload && l.action_payload.fallbackReason
-                ? `<p class="text-[10px] text-amber-700 mt-1 font-medium">${escHtml(l.action_payload.fallbackReason)}</p>`
+                ? `<p class="text-[11px] text-amber-700 mt-1 font-medium">${escHtml(l.action_payload.fallbackReason)}</p>`
                 : '';
             return `
                 <tr class="hover:bg-slate-50/80 align-top">
                     <td class="py-3 px-4 whitespace-nowrap text-slate-600 font-medium">${escHtml(dtStr)}</td>
                     <td class="py-3 px-4 whitespace-nowrap">
                         <p class="font-bold text-slate-800">${escHtml(phoneOrEmail)}</p>
-                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escHtml(l.user_role || '-')}</span>
+                        <span class="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escHtml(l.user_role || '-')}</span>
                     </td>
                     <td class="py-3 px-4 whitespace-nowrap">
-                        <span class="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded border ${dirBadge}">${isOut ? 'BALASAN BOT' : 'PESAN MASUK'}</span>
-                        <p class="text-[10px] text-slate-500 mt-1">${escHtml(l.intent || '-')}</p>
+                        <span class="inline-block text-[11px] font-extrabold px-2 py-0.5 rounded border ${dirBadge}">${isOut ? 'BALASAN BOT' : 'PESAN MASUK'}</span>
+                        <p class="text-[11px] text-slate-500 mt-1">${escHtml(l.intent || '-')}</p>
                         ${reasonHint}
                     </td>
                     <td class="py-3 px-4 text-slate-700 max-w-md whitespace-pre-line break-words">${escHtml(msgText.slice(0, 320))}${msgText.length > 320 ? '…' : ''}</td>
                 </tr>
             `;
         }).join('');
+
+        if (mobileCards) {
+            mobileCards.innerHTML = logs.map(l => {
+                const isOut = l.direction === 'outbound';
+                const dirBadge = isOut
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-sky-50 text-sky-700 border-sky-200';
+                const dtStr = l.created_at ? new Date(l.created_at).toLocaleString('id-ID', {
+                    day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+                }) : '-';
+                const msgText = l.message_text || l.message || '';
+                const phoneOrEmail = l.user_email || l.wa_phone || l.phone || '-';
+                const reasonHint = l.action_payload && l.action_payload.fallbackReason
+                    ? `<p class="text-[11px] text-amber-700 font-medium">${escHtml(l.action_payload.fallbackReason)}</p>`
+                    : '';
+                return `
+                    <div class="p-4 space-y-2 bg-white">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="inline-block text-[11px] font-extrabold px-2 py-0.5 rounded border ${dirBadge}">${isOut ? 'BALASAN BOT' : 'PESAN MASUK'}</span>
+                            <span class="text-[11px] text-slate-500 font-medium">${escHtml(dtStr)}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                            <span class="font-bold text-slate-900">${escHtml(phoneOrEmail)}</span>
+                            <span class="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escHtml(l.user_role || '-')}</span>
+                            <span class="text-[11px] text-slate-500">• ${escHtml(l.intent || '-')}</span>
+                        </div>
+                        ${reasonHint}
+                        <p class="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-100 whitespace-pre-line break-words">${escHtml(msgText.slice(0, 320))}${msgText.length > 320 ? '…' : ''}</p>
+                    </div>
+                `;
+            }).join('');
+        }
     }, () => {
         tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-rose-600">Gagal menghubungi /api/jc-helper.</td></tr>';
+        if (mobileCards) mobileCards.innerHTML = '<div class="p-6 text-center text-xs text-rose-600">Gagal menghubungi /api/jc-helper.</div>';
     });
 }
 
@@ -5049,10 +5109,10 @@ function renderLeaveTable() {
 
     const accBadge = (val, by, finalLabel = '') => {
         if (val === 'Ya') {
-            return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200"><i class="fa-solid fa-check"></i>${finalLabel || 'Ya'}</span>${by ? `<p class="text-[10px] text-slate-500 mt-1">oleh ${escHtml(by)}</p>` : ''}`;
+            return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200"><i class="fa-solid fa-check"></i>${finalLabel || 'Ya'}</span>${by ? `<p class="text-[11px] text-slate-500 mt-1">oleh ${escHtml(by)}</p>` : ''}`;
         }
         if (val === 'Cancel') {
-            return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200"><i class="fa-solid fa-xmark"></i>Cancel</span>${by ? `<p class="text-[10px] text-slate-500 mt-1">oleh ${escHtml(by)}</p>` : ''}`;
+            return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200"><i class="fa-solid fa-xmark"></i>Cancel</span>${by ? `<p class="text-[11px] text-slate-500 mt-1">oleh ${escHtml(by)}</p>` : ''}`;
         }
         return `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200"><i class="fa-regular fa-clock"></i>Menunggu</span>`;
     };
@@ -5073,7 +5133,7 @@ function renderLeaveTable() {
                     <option value="Ya" ${curVal === 'Ya' ? 'selected' : ''}>✅ ${isLeaderTier ? 'Ya (ACC)' : 'Ya (ACC Final)'}</option>
                     <option value="Cancel" ${curVal === 'Cancel' ? 'selected' : ''}>❌ Cancel / Tolak</option>
                 </select>
-                ${by ? `<p class="text-[10px] text-slate-500">oleh ${escHtml(by)}</p>` : ''}
+                ${by ? `<p class="text-[11px] text-slate-500">oleh ${escHtml(by)}</p>` : ''}
             </div>
         `;
     };
@@ -5094,7 +5154,7 @@ function renderLeaveTable() {
                 <td class="py-3.5 px-4 whitespace-nowrap">
                     <p class="font-bold text-slate-900">${escHtml(lr.employeeName)}</p>
                     <p class="text-[11px] text-slate-500">${escHtml(lr.division || '-')}</p>
-                    <span class="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">Sisa: ${empQ.remaining}/12 hari</span>
+                    <span class="inline-block mt-1 text-[11px] font-bold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">Sisa: ${empQ.remaining}/12 hari</span>
                 </td>
                 <td class="py-3.5 px-4 whitespace-nowrap">
                     <p class="font-bold text-slate-800 text-xs">${escHtml(rangeText)}</p>
@@ -5106,7 +5166,7 @@ function renderLeaveTable() {
                 <td class="py-3.5 px-4 whitespace-nowrap">${renderAccControls(lr, 'leader')}</td>
                 <td class="py-3.5 px-4 whitespace-nowrap">${renderAccControls(lr, 'hrd')}</td>
                 <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                    ${canDel ? `<button type="button" aria-label="Hapus pengajuan cuti ${escHtml(lr.id)}" onclick="requestDeleteRecord('leave', '${escHtml(lr.id)}')" class="jc-touch-btn p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : '<span class="text-[11px] text-slate-400">Final</span>'}
+                    ${canDel ? `<button type="button" aria-label="Hapus pengajuan cuti ${escHtml(lr.id)}" onclick="requestDeleteRecord('leave', '${escHtml(lr.id)}')" class="jc-touch-btn p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"><i class="fa-solid fa-trash-can"></i></button>` : '<span class="text-[11px] font-semibold text-slate-500">Final</span>'}
                 </td>
             </tr>
         `;
@@ -5136,11 +5196,11 @@ function renderLeaveTable() {
                     <p class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100">${escHtml(lr.reason || '-')}</p>
                     <div class="grid grid-cols-2 gap-2.5 pt-1">
                         <div>
-                            <p class="text-[10px] font-bold uppercase text-slate-500 mb-1">ACC Pimpinan</p>
+                            <p class="text-[11px] font-bold uppercase text-slate-500 mb-1">ACC Pimpinan</p>
                             ${renderAccControls(lr, 'leader')}
                         </div>
                         <div>
-                            <p class="text-[10px] font-bold uppercase text-slate-500 mb-1">ACC HRD Final</p>
+                            <p class="text-[11px] font-bold uppercase text-slate-500 mb-1">ACC HRD Final</p>
                             ${renderAccControls(lr, 'hrd')}
                         </div>
                     </div>
@@ -5153,6 +5213,7 @@ function renderLeaveTable() {
 function renderLeaveQuotaSummary() {
     if (!canAccLeaveHrd()) return;
     const tbody = document.getElementById('leave-quota-tbody');
+    const mobileCards = document.getElementById('leave-quota-mobile-cards');
     if (!tbody) return;
 
     const yearVal = Number(document.getElementById('filter-leave-year')?.value) || todayObj.getFullYear();
@@ -5166,10 +5227,11 @@ function renderLeaveQuotaSummary() {
 
     if (staff.length === 0) {
         tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-500">Tidak ada karyawan yang cocok.</td></tr>';
+        if (mobileCards) mobileCards.innerHTML = '<div class="p-6 text-center text-xs text-slate-500">Tidak ada karyawan yang cocok.</div>';
         return;
     }
 
-    tbody.innerHTML = staff.map(u => {
+    const mapped = staff.map(u => {
         const info = computeLeaveQuotaForUser(u.email, yearVal);
         const roleLbl = ROLE_PERMISSIONS[u.role]?.label || u.role;
         const remCls = info.remaining <= 2 ? 'bg-rose-100 text-rose-800' : (info.remaining <= 5 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800');
@@ -5178,20 +5240,40 @@ function renderLeaveQuotaSummary() {
             : (info.specialActiveMonth
                 ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 font-bold">Diajukan (${escHtml(info.specialActiveMonth.monthName)})</span>`
                 : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold">Tersedia (1x/thn)</span>`);
-        return `
-            <tr class="hover:bg-slate-50/80">
-                <td class="py-3 px-4">
-                    <p class="font-bold text-slate-900">${escHtml(u.name)}</p>
-                    <p class="text-[11px] text-slate-500">${escHtml(roleLbl)} • ${escHtml(u.email)}</p>
-                </td>
-                <td class="py-3 px-4 text-center font-bold text-slate-700">${info.quota}</td>
-                <td class="py-3 px-4 text-center font-extrabold text-purple-700">${info.approvedDays}</td>
-                <td class="py-3 px-4 text-center font-bold text-amber-600">${info.pendingDays}</td>
-                <td class="py-3 px-4 text-center"><span class="inline-block px-2.5 py-0.5 rounded-full font-extrabold ${remCls}">${info.remaining} Hari</span></td>
-                <td class="py-3 px-4">${specialHtml}</td>
-            </tr>
-        `;
-    }).join('');
+        return { u, info, roleLbl, remCls, specialHtml };
+    });
+
+    tbody.innerHTML = mapped.map(({ u, info, roleLbl, remCls, specialHtml }) => `
+        <tr class="hover:bg-slate-50/80">
+            <td class="py-3 px-4">
+                <p class="font-bold text-slate-900">${escHtml(u.name)}</p>
+                <p class="text-[11px] text-slate-500">${escHtml(roleLbl)} • ${escHtml(u.email)}</p>
+            </td>
+            <td class="py-3 px-4 text-center font-bold text-slate-700">${info.quota}</td>
+            <td class="py-3 px-4 text-center font-extrabold text-purple-700">${info.approvedDays}</td>
+            <td class="py-3 px-4 text-center font-bold text-amber-600">${info.pendingDays}</td>
+            <td class="py-3 px-4 text-center"><span class="inline-block px-2.5 py-0.5 rounded-full font-extrabold ${remCls}">${info.remaining} Hari</span></td>
+            <td class="py-3 px-4">${specialHtml}</td>
+        </tr>
+    `).join('');
+
+    if (mobileCards) {
+        mobileCards.innerHTML = mapped.map(({ u, info, roleLbl, remCls, specialHtml }) => `
+            <div class="p-4 space-y-2.5 bg-white">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="text-sm font-bold text-slate-900 truncate">${escHtml(u.name)}</p>
+                        <p class="text-[11px] text-slate-500 truncate">${escHtml(roleLbl)} • ${escHtml(u.email)}</p>
+                    </div>
+                    <span class="shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${remCls}">Sisa ${info.remaining}/${info.quota}</span>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 pt-1 border-t border-slate-100">
+                    <span>Terpakai: <strong class="text-purple-700">${info.approvedDays}h</strong> • Menunggu: <strong class="text-amber-600">${info.pendingDays}h</strong></span>
+                    ${specialHtml}
+                </div>
+            </div>
+        `).join('');
+    }
 }
 
 function renderDashboardLeaveApprovals() {
