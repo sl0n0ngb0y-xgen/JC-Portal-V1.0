@@ -795,12 +795,18 @@ async function callGeminiInteractions(env, systemInstruction, userPrompt, tools 
   const candidates = Array.from(new Set([
     primaryModel,
     'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite'
+    'gemini-4-argon',
+    'gemini-3.1-flash-lite',
+    'gemini-4-neon'
   ].filter(Boolean)));
 
-  let lastReason = 'Gemini tidak merespons.';
+  const attemptErrors = [];
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-  for (const model of candidates) {
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const model = candidates[idx];
+    const maxAttempts = idx < 2 ? 2 : 1; // 1x retry cepat untuk 2 model utama jika 503/429 sementara
+
     const bodyObj = {
       model,
       store: false,
@@ -814,65 +820,226 @@ async function callGeminiInteractions(env, systemInstruction, userPrompt, tools 
       bodyObj.generation_config = { thinking_level: 'low' };
     }
 
-    try {
-      const res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-          'Api-Revision': '2026-05-20'
-        },
-        body: JSON.stringify(bodyObj)
-      });
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+            'Api-Revision': '2026-05-20'
+          },
+          body: JSON.stringify(bodyObj),
+          signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined
+        });
 
-      if (!res.ok) {
-        const errText = await res.text();
-        let detail = '';
-        try {
-          const parsed = JSON.parse(errText);
-          detail = parsed?.error?.message || parsed?.message || '';
-        } catch {}
-        if (!detail) detail = errText.replace(/\s+/g, ' ').slice(0, 160);
-        lastReason = `${model} HTTP ${res.status}${detail ? ': ' + detail.slice(0, 140) : ''}`;
-        console.error('Gemini API error:', lastReason);
-        if (res.status === 401 || res.status === 403) break;
-        continue;
-      }
+        if (!res.ok) {
+          const errText = await res.text();
+          let detail = '';
+          try {
+            const parsed = JSON.parse(errText);
+            detail = parsed?.error?.message || parsed?.message || '';
+          } catch {}
+          if (!detail) detail = errText.replace(/\s+/g, ' ').slice(0, 140);
+          const msg = `${model} HTTP ${res.status}${detail ? ': ' + detail.slice(0, 110) : ''}`;
+          console.error('Gemini API error:', msg);
+          if ((res.status === 503 || res.status === 429) && attempt < maxAttempts) {
+            await sleep(650);
+            continue;
+          }
+          attemptErrors.push(msg);
+          if (res.status === 401 || res.status === 403) {
+            return { usedAi: false, text: null, functionCall: null, reason: msg };
+          }
+          break;
+        }
 
-      const data = await res.json();
-      const fnCalls = extractInteractionFunctionCalls(data);
-      const text = extractInteractionText(data);
-      if (fnCalls.length > 0) {
-        return { usedAi: true, text, functionCall: fnCalls[0], model };
+        const data = await res.json();
+        const fnCalls = extractInteractionFunctionCalls(data);
+        const text = extractInteractionText(data);
+        if (fnCalls.length > 0) {
+          return { usedAi: true, text, functionCall: fnCalls[0], model };
+        }
+        if (!text) {
+          attemptErrors.push(`${model}: Respons teks Gemini kosong.`);
+          break;
+        }
+        return { usedAi: true, text, functionCall: null, model };
+      } catch (err) {
+        const msg = `${model}: ${err && err.message ? err.message : 'Network error'}`;
+        console.error('Gemini fetch error:', msg);
+        if (attempt < maxAttempts) {
+          await sleep(500);
+          continue;
+        }
+        attemptErrors.push(msg);
       }
-      if (!text) {
-        lastReason = `${model}: Respons teks Gemini kosong.`;
-        continue;
-      }
-      return { usedAi: true, text, functionCall: null, model };
-    } catch (err) {
-      lastReason = `${model}: ${err && err.message ? err.message : 'Network error'}`;
-      console.error('Gemini fetch error:', lastReason);
     }
   }
 
-  return { usedAi: false, text: null, functionCall: null, reason: lastReason };
+  return {
+    usedAi: false,
+    text: null,
+    functionCall: null,
+    reason: attemptErrors.slice(-3).join(' | ') || 'Gemini tidak merespons.'
+  };
 }
 
-// --- 4. FALLBACK TERSTRUKTUR JIKA GEMINI_API_KEY BELUM DIPASANG ---
-function buildStructuredFallbackReply(sender, userText, ctx) {
+// --- 4. FALLBACK TERSTRUKTUR AKURAT SAAT GEMINI PADAT / BELUM DISET ---
+const FALLBACK_STOPWORDS = new Set([
+  'yang', 'atau', 'dan', 'dengan', 'untuk', 'dari', 'pada', 'seperti', 'adalah',
+  'akan', 'bisa', 'dapat', 'saya', 'aku', 'kami', 'kita', 'anda', 'kamu',
+  'baru', 'terbaru', 'lama', 'ada', 'apa', 'apakah', 'ini', 'itu', 'tahun',
+  'hari', 'bulan', 'tidak', 'tak', 'bukan', 'jika', 'kalau', 'bila', 'bagaimana',
+  'gimana', 'berapa', 'siapa', 'kapan', 'dimana', 'cek', 'tolong', 'info',
+  'informasi', 'aturan', 'peraturan', 'ketentuan', 'sop', 'faq', 'tentang',
+  'mengenai', 'seputar', 'hal', 'cara', 'berapa', 'sudah', 'belum', 'lagi',
+  'jadi', 'saja', 'aja', 'dong', 'nih', 'sih', 'ya', 'yah', 'kah', 'nya',
+  'tanya', 'lihat', 'tampilkan', 'daftar', 'list', 'semua', 'hitungan', 'hitung'
+]);
+
+function extractSearchTerms(text) {
+  const normalized = String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const rawTokens = normalized ? normalized.split(' ') : [];
+  const terms = new Set();
+  for (const t of rawTokens) {
+    if (!t) continue;
+    if (t === 'sp' || t === 'sp1' || t === 'sp2' || t === 'sp3') {
+      terms.add('surat');
+      terms.add('peringatan');
+      terms.add('sp');
+      continue;
+    }
+    if (t === 'telat') { terms.add('terlambat'); continue; }
+    if (t === 'absen') { terms.add('absensi'); continue; }
+    if (t === 'izin' || t === 'ijin') { terms.add('ijin'); terms.add('izin'); continue; }
+    if (t === 'phk') { terms.add('phk'); terms.add('pemutusan'); continue; }
+    if (t.length >= 3 && !FALLBACK_STOPWORDS.has(t)) {
+      terms.add(t);
+    }
+  }
+  return Array.from(terms);
+}
+
+function findBestDocSections(docs, userText) {
+  const terms = extractSearchTerms(userText);
+  if (!terms.length || !Array.isArray(docs) || !docs.length) return null;
+  const qLower = String(userText || '').toLowerCase();
+  const phrases = [];
+  if (qLower.includes('surat peringatan') || /\bsp\s*[123]?\b/i.test(qLower)) phrases.push('surat peringatan');
+  if (qLower.includes('setengah hari')) phrases.push('setengah hari');
+  if (qLower.includes('bonus tahunan')) phrases.push('bonus tahunan');
+  if (qLower.includes('pelanggaran berat')) phrases.push('pelanggaran berat');
+
+  const scored = [];
+  for (const doc of docs) {
+    const content = String(doc.content || '').trim();
+    if (!content) continue;
+
+    // Pecah SOP bernomor ("1.\tJUDUL...", "7. JUDUL...", "10.\tJUDUL...") menjadi blok per bab
+    const rawBlocks = content
+      .split(/(?=(?:^|\n)\s*\d{1,2}\.\s+)/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    const blocks = rawBlocks.length > 1 ? rawBlocks : [content];
+
+    for (const block of blocks) {
+      const firstLine = (block.split('\n')[0] || '').toLowerCase();
+      const bodyLower = block.toLowerCase();
+      // Lewati header judul umum dokumen ("SOP KARYAWAN ...") jika ada bab bernomor di bawahnya
+      if (blocks.length > 1 && !/^\d{1,2}\.\s+/.test(block)) continue;
+
+      let score = 0;
+      let matchedTerms = 0;
+      for (const term of terms) {
+        const re = new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i');
+        const inHeading = re.test(firstLine);
+        const inBody = re.test(bodyLower);
+        if (inHeading) { score += 5; matchedTerms++; }
+        else if (inBody) { score += 1.5; matchedTerms++; }
+      }
+      for (const ph of phrases) {
+        if (firstLine.includes(ph)) score += 8;
+        else if (bodyLower.includes(ph)) score += 4;
+      }
+      if (score >= 1.5 && matchedTerms > 0) {
+        scored.push({ doc, block, score });
+      }
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  if (!scored.length) return null;
+  const topScore = scored[0].score;
+  const picks = scored.filter((s, i) => i === 0 || (i < 2 && s.score >= topScore * 0.65));
+  return picks;
+}
+
+export function buildStructuredFallbackReply(sender, userText, ctx, fallbackReason = '') {
   const q = String(userText || '').toLowerCase();
   const lines = [];
+  const isApiBusy = Boolean(fallbackReason && !/belum diisi/i.test(fallbackReason));
 
-  // Cek SOP / FAQ / Product Knowledge match
-  const matchedDocs = ctx.docs.filter(d =>
-    `${d.title} ${d.division} ${d.content}`.toLowerCase().split(/\s+/).some(w => w.length > 3 && q.includes(w))
-  );
-  const matchedPk = ctx.products.filter(p =>
-    `${p.sku} ${p.name} ${p.brand} ${p.usp} ${p.specs} ${p.faq}`.toLowerCase().includes(q.replace(/spek|produk|tanya|cek/g, '').trim())
-  );
+  // 1. CUTI & SOP CUTI TERBARU
+  if (/\bcuti\b/.test(q)) {
+    const s = ctx.myLeaveSummary || { year: Number(ctx.todayWib.slice(0, 4)), annual_quota: 12, approved_used_days: 0, remaining_days: 12 };
+    const myEmail = String(sender.email || '').toLowerCase();
+    const myLeaves = (ctx.leaves || []).filter(l => !l.creator_email || l.creator_email.toLowerCase() === myEmail);
+    const pendingLeaves = (ctx.leaves || []).filter(l => l.leader_acc === 'Menunggu' || (l.leader_acc === 'Ya' && l.hrd_acc === 'Menunggu'));
 
-  if (q.includes('acc') || q.includes('pinjam') || q.includes('gudang')) {
+    lines.push(`*🗓️ Ringkasan Cuti ${sender.name} (${s.year}):*`);
+    lines.push(`• Kuota Tahunan: *${s.annual_quota} hari/tahun*`);
+    lines.push(`• Terpakai (ACC HRD Final): *${s.approved_used_days} hari*`);
+    lines.push(`• Sisa Kuota Aktif: *${s.remaining_days} hari*`);
+    if (myLeaves.length > 0) {
+      lines.push('\n*Riwayat Pengajuan Anda:*');
+      myLeaves.slice(0, 4).forEach(l => {
+        const range = l.start_date === l.end_date ? l.start_date : `${l.start_date} s/d ${l.end_date}`;
+        lines.push(`- *${l.id}* ${range} (${l.days_count} hari) — Pimpinan: *${l.leader_acc}*, HRD: *${l.hrd_acc}*`);
+      });
+    }
+    lines.push(`\n*📘 SOP Cuti Terbaru JC PORTAL:*`);
+    lines.push(`• Kuota *12 hari/tahun*, baru terpotong setelah *ACC HRD Final*.`);
+    lines.push(`• Aturan normal maks. *1 hari/bulan*.`);
+    lines.push(`• Pengecualian hingga *3 hari dalam 1 bulan* hanya berlaku *1x dalam 1 tahun*.`);
+    lines.push(`• Alur 2 tahap: *ACC Pimpinan/Kapten Tim* → *ACC HRD Final*.`);
+
+    if ((ctx.isLeader || HRD_ROLES.has(ctx.role)) && pendingLeaves.length > 0) {
+      lines.push(`\n*Menunggu ACC (${pendingLeaves.length}):*`);
+      pendingLeaves.slice(0, 4).forEach(l => {
+        lines.push(`- *${l.id}* ${l.employee_name} (${l.start_date}, ${l.days_count} hr) — Pimpinan: ${l.leader_acc} | HRD: ${l.hrd_acc}`);
+      });
+      lines.push(`Balas *ACC ${pendingLeaves[0].id}* atau *CANCEL ${pendingLeaves[0].id}* untuk memproses cepat.`);
+    }
+  }
+  // 2. PRODUCT KNOWLEDGE / KATALOG / SPEK
+  else if (!ctx.isAdminGudang && /(product\s*knowledge|\bpk\b|katalog|spek|spesifikasi|\bsku\b|harvymx|freeday|\bproduk\b)/i.test(q) && !/pinjam|gudang|acc/i.test(q)) {
+    const terms = extractSearchTerms(userText).filter(t => !['product', 'knowledge', 'katalog', 'produk', 'spek', 'spesifikasi', 'sku'].includes(t));
+    const matchedPk = terms.length > 0
+      ? (ctx.products || []).filter(p => {
+          const hay = `${p.sku || ''} ${p.name || ''} ${p.brand || ''} ${p.usp || ''} ${p.specs || ''} ${p.faq || ''}`.toLowerCase();
+          return terms.some(t => hay.includes(t));
+        })
+      : (ctx.products || []);
+
+    if (matchedPk.length > 0) {
+      lines.push(`*🏷️ Product Knowledge${terms.length ? ' (Cocok)' : ' Terbaru'} (${matchedPk.length} produk):*`);
+      matchedPk.slice(0, 5).forEach(p => {
+        lines.push(`\n• *${p.name}* (${p.brand || '-'} | SKU: ${p.sku || '-'})`);
+        if (p.usp) lines.push(`  - USP: ${String(p.usp).slice(0, 180)}`);
+        if (p.specs) lines.push(`  - Spek: ${String(p.specs).slice(0, 180)}`);
+        if (p.faq) lines.push(`  - FAQ: ${String(p.faq).slice(0, 180)}`);
+      });
+    } else {
+      lines.push(`Belum ada data *Product Knowledge* yang cocok dengan pencarian Anda. Total produk terdaftar saat ini: *${(ctx.products || []).length}*.`);
+    }
+  }
+  // 3. PEMINJAMAN PRODUK / GUDANG / ACC
+  else if (/\b(acc|pinjam|peminjaman|gudang|pjm)\b/.test(q)) {
     const pending = ctx.loans.filter(l => l.leader_acc === 'Menunggu');
     const active = ctx.loans.filter(l => l.leader_acc !== 'Cancel' && !(l.status === 'Selesai!' && l.warehouse_acc));
     lines.push(`*📦 Ringkasan Peminjaman Produk (${ctx.todayWib}):*`);
@@ -886,37 +1053,65 @@ function buildStructuredFallbackReply(sender, userText, ctx) {
       lines.push('\n*Peminjaman Aktif:*');
       active.slice(0, 5).forEach(l => lines.push(`- *${l.id}* ${l.product_name} — Status: *${l.status}*`));
     }
-  } else if (!ctx.isAdminGudang && (q.includes('urgent') || q.includes('order') || q.includes('desain') || q.includes('tracker'))) {
+  }
+  // 4. JOB TRACKER / ORDER DESAIN
+  else if (!ctx.isAdminGudang && /\b(urgent|order|desain|tracker|antrean)\b/.test(q)) {
     const urgents = ctx.openOrders.filter(o => o.is_urgent);
     lines.push(`*🎨 Ringkasan Job Tracker Aktif:*`);
     lines.push(`• Total antrean terbuka: *${ctx.openOrders.length}* (Urgent: *${urgents.length}*)`);
     ctx.openOrders.slice(0, 5).forEach(o => {
       lines.push(`- ${o.is_urgent ? '🔥 ' : ''}*${o.id}* ${o.product.slice(0, 60)} — PIC: ${o.pic} (${o.status})`);
     });
-  } else if (!ctx.isAdminGudang && (q.includes('studio') || q.includes('meeting') || q.includes('jadwal'))) {
+  }
+  // 5. STUDIO FOTO & RUANG MEETING
+  else if (!ctx.isAdminGudang && /\b(studio|meeting|jadwal|ruang)\b/.test(q)) {
     lines.push(`*📅 Jadwal Terdekat (mulai ${ctx.todayWib}):*`);
     lines.push(`• Studio Foto: *${ctx.studio.length}* sesi`);
     ctx.studio.slice(0, 4).forEach(s => lines.push(`  - ${s.date_iso} ${s.start_time}-${s.end_time}: ${s.purpose} (${s.user_name})`));
     lines.push(`• Ruang Meeting: *${ctx.meeting.length}* jadwal`);
     ctx.meeting.slice(0, 4).forEach(m => lines.push(`  - ${m.date_iso} ${m.start_time}-${m.end_time} [${m.room}]: ${m.agenda}`));
-  } else if (matchedDocs.length > 0) {
-    const d = matchedDocs[0];
-    lines.push(`*📘 ${d.doc_type}: ${d.title}* (${d.division})\n\n${d.content}`);
-  } else if (matchedPk.length > 0) {
-    const p = matchedPk[0];
-    lines.push(`*🏷️ ${p.name}* (SKU: ${p.sku || '-'} | ${p.brand})\n• USP: ${p.usp}\n• Spek: ${p.specs}\n• FAQ: ${p.faq}`);
-  } else {
-    lines.push(`Halo *${sender.name}* (${ctx.role})! Saya *JC Helper*.`);
-    lines.push(`Contoh perintah yang bisa langsung dicoba:`);
-    lines.push(`• *"Cek pinjaman menunggu ACC"*`);
-    if (ctx.isLeader) lines.push(`• *"ACC PJM-0001"* atau *"CANCEL PJM-0001"*`);
-    if (!ctx.isAdminGudang) {
-      lines.push(`• *"Order urgent hari ini"*`);
-      lines.push(`• *"Jadwal studio hari ini"*`);
-    }
-    lines.push(`• Tanya isi *SOP / FAQ* atau *Product Knowledge*`);
-    lines.push(`\n_(Catatan: Mode AI penuh aktif otomatis setelah GEMINI_API_KEY ditambahkan di Environment Variables Cloudflare.)_`);
   }
+  // 6. PENGUMUMAN & INFO LOKER
+  else if (/\b(pengumuman|loker|lowongan)\b/.test(q)) {
+    lines.push(`*📢 Pengumuman & Info Loker Terbaru:*`);
+    if (ctx.announcements.length > 0) {
+      ctx.announcements.slice(0, 3).forEach(a => lines.push(`• *${a.title}* (${a.category}) — ${String(a.content || '').slice(0, 140)}`));
+    } else {
+      lines.push(`• Belum ada pengumuman terbaru.`);
+    }
+    if (ctx.jobs.length > 0) {
+      lines.push('\n*💼 Lowongan Terbuka:*');
+      ctx.jobs.slice(0, 3).forEach(j => lines.push(`• *${j.title}* — ${j.division} (${j.job_type})`));
+    }
+  }
+  // 7. PENCARIAN BAB SOP / FAQ YANG RELEVAN (STOPWORD-FILTERED & SECTION-EXTRACTED)
+  else {
+    const docPicks = findBestDocSections(ctx.docs, userText);
+    if (docPicks && docPicks.length > 0) {
+      const firstDoc = docPicks[0].doc;
+      lines.push(`*📘 ${firstDoc.doc_type}: ${firstDoc.title}* (${firstDoc.division})`);
+      for (const pick of docPicks) {
+        lines.push(`\n${pick.block.slice(0, 1400)}`);
+      }
+    } else {
+      lines.push(`Halo *${sender.name}* (${ctx.role})! Saya *JC Helper*.`);
+      lines.push(`Contoh perintah yang bisa langsung dicoba:`);
+      lines.push(`• *"Cek sisa cuti saya tahun ini dan SOP cuti terbaru"*`);
+      lines.push(`• *"Cek pinjaman menunggu ACC"*`);
+      if (ctx.isLeader) lines.push(`• *"ACC PJM-0001"* atau *"ACC CTI-..."*`);
+      if (!ctx.isAdminGudang) {
+        lines.push(`• *"Product knowledge terbaru"*`);
+        lines.push(`• *"Order urgent hari ini"* / *"Jadwal studio hari ini"*`);
+      }
+      lines.push(`• Tanya isi SOP spesifik (mis. *"aturan surat peringatan / SP"*, *"ketentuan lembur"*, *"jam absensi"*)`);
+    }
+  }
+
+  lines.push(
+    isApiBusy
+      ? `\n_(⚡ Dijawab via Mode Ringkas karena server Gemini AI sedang padat sementara — data tetap 100% live dari JC PORTAL. Coba kirim ulang sebentar lagi untuk mode AI penuh.)_`
+      : `\n_(Catatan: Mode AI penuh aktif otomatis setelah GEMINI_API_KEY aktif di Environment Variables Cloudflare.)_`
+  );
 
   return lines.join('\n');
 }
@@ -1048,7 +1243,7 @@ export async function processJcHelperMessage(env, { phone, email, text, channel 
 
   const finalReply = aiResult.usedAi
     ? aiResult.text
-    : buildStructuredFallbackReply(sender, cleanText, ctx);
+    : buildStructuredFallbackReply(sender, cleanText, ctx, aiResult.reason || '');
 
   const intent = aiResult.usedAi ? 'ai_qa' : 'fallback_qa';
   await logWaChat(env, {

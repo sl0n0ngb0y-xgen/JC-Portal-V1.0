@@ -476,6 +476,24 @@ header.jc-sticky-header {
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* Desktop Collapsible Sidebar (lg >= 1024px) */
+@media (min-width: 1024px) {
+    #sidebar {
+        transition: width 0.22s var(--ease-out-expo), opacity 0.18s ease, border-color 0.18s ease;
+        overflow: hidden;
+    }
+    #sidebar > * {
+        min-width: 272px;
+    }
+    html.sidebar-collapsed #sidebar {
+        width: 0 !important;
+        min-width: 0 !important;
+        opacity: 0;
+        border-right-width: 0 !important;
+        pointer-events: none;
+    }
+}
 main.jc-main-content {
     padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
 }
@@ -507,6 +525,9 @@ main.jc-main-content {
     .animate-pulse,
     .animate-spin {
         animation: none !important;
+    }
+    #sidebar {
+        transition: none !important;
     }
     html {
         scroll-behavior: auto !important;

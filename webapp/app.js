@@ -770,6 +770,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     initPwaInstallSupport();
     initPortalTheme();
+    initDesktopSidebar();
 });
 
 // --- CORPORATE DARK MODE CONTROLLER ---
@@ -1490,6 +1491,50 @@ function openUrgentOrders() {
 function toggleMobileSidebar() {
     document.getElementById('sidebar').classList.toggle('-translate-x-full');
     document.getElementById('sidebar-backdrop').classList.toggle('hidden');
+}
+
+function applyDesktopSidebarState(collapsed, persist = false) {
+    const isCollapsed = Boolean(collapsed);
+    document.documentElement.classList.toggle('sidebar-collapsed', isCollapsed);
+
+    const isDesktop = window.matchMedia && window.matchMedia('(min-width: 1024px)').matches;
+    const sidebar = document.getElementById('sidebar');
+    if (sidebar) {
+        const hideForA11y = isDesktop && isCollapsed;
+        sidebar.setAttribute('aria-hidden', hideForA11y ? 'true' : 'false');
+        sidebar.inert = hideForA11y;
+    }
+
+    const headerBtn = document.getElementById('btn-desktop-sidebar-toggle');
+    const headerIcon = document.getElementById('desktop-sidebar-icon');
+    if (headerBtn) {
+        headerBtn.setAttribute('aria-expanded', String(!isCollapsed));
+        headerBtn.title = isCollapsed ? 'Tampilkan Sidebar' : 'Sembunyikan Sidebar';
+        headerBtn.setAttribute('aria-label', isCollapsed ? 'Tampilkan sidebar navigasi' : 'Sembunyikan sidebar navigasi');
+    }
+    if (headerIcon) {
+        headerIcon.className = isCollapsed ? 'fa-solid fa-angles-right text-base text-brand-600' : 'fa-solid fa-bars text-base';
+    }
+
+    if (persist) {
+        try { localStorage.setItem('jc_portal_sidebar_collapsed', isCollapsed ? '1' : '0'); } catch (e) {}
+    }
+}
+
+function initDesktopSidebar() {
+    let savedCollapsed = false;
+    try { savedCollapsed = localStorage.getItem('jc_portal_sidebar_collapsed') === '1'; } catch (e) {}
+    applyDesktopSidebarState(savedCollapsed, false);
+    if (window.matchMedia) {
+        const mq = window.matchMedia('(min-width: 1024px)');
+        const syncA11y = () => applyDesktopSidebarState(document.documentElement.classList.contains('sidebar-collapsed'), false);
+        if (typeof mq.addEventListener === 'function') mq.addEventListener('change', syncA11y);
+    }
+}
+
+function toggleDesktopSidebar() {
+    const nextCollapsed = !document.documentElement.classList.contains('sidebar-collapsed');
+    applyDesktopSidebarState(nextCollapsed, true);
 }
 
 let lastModalTriggerEl = null;
@@ -4606,6 +4651,9 @@ function handleSendHelperChat(e) {
         } else if (res.usedAi) {
             badge = `Gemini AI (${res.model || 'gemini-4-hydrogen'})`;
             badgeClass = 'bg-brand-100 text-brand-700';
+        } else if (res.fallbackReason && /503|429|demand|overload|timeout/i.test(res.fallbackReason)) {
+            badge = 'Mode Ringkas (Server AI Padat)';
+            badgeClass = 'bg-amber-100 text-amber-800';
         }
 
         helperChatMessages[typingIdx] = {
