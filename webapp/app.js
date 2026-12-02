@@ -1005,14 +1005,13 @@ function handleManualLogin(e) {
 
 function loginAsGuestDirect() {
     hideLoginError();
-    const guestUser = registeredUsers.find(u => u.role === 'GUEST') || {
-        email: 'guest@kantor.id',
+    currentUser = {
+        email: 'guest@jc-portal.local',
         name: 'Guest (Tamu)',
         role: 'GUEST',
         wa: '',
         isDefaultPassword: false
     };
-    currentUser = { ...guestUser, isDefaultPassword: false };
     completeLogin(false);
 }
 
@@ -1686,7 +1685,7 @@ function renderAnnouncements() {
     const container = document.getElementById('announcement-list');
     const isGuest = currentUser.role === 'GUEST';
     const visibleAnnouncements = isGuest
-        ? announcements.filter(a => a.creatorRole === 'HRD' || (a.creatorEmail || '').toLowerCase() === 'hrd@kantor.id')
+        ? announcements.filter(a => a.creatorRole === 'HRD')
         : announcements;
 
     if (visibleAnnouncements.length === 0) {
@@ -1764,11 +1763,14 @@ function renderJobVacancies() {
         container.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">${msg}</p>`;
         return;
     }
+    const fallbackHrdWa = (registeredUsers.find(u => u.role === 'HRD' && String(u.wa || '').trim()) || {}).wa || '';
     container.innerHTML = jobVacancies.map(job => {
         const canDel = canDeleteRecord(job.creatorEmail);
         const canEdit = canEditOwnedRecord(job.creatorEmail, ROLE_PERMISSIONS[currentUser.role].canCreateJob);
-        const waTarget = job.waHrd || '6281234567811';
-        const waUrl = buildWaUrl(waTarget, `Halo HRD, saya ingin mereferensikan kandidat / bertanya terkait lowongan *${job.title}* (${job.dept}).`);
+        const waTarget = (job.waHrd && job.waHrd !== '6281234567811') ? job.waHrd : fallbackHrdWa;
+        const waUrl = waTarget
+            ? buildWaUrl(waTarget, `Halo HRD, saya ingin mereferensikan kandidat / bertanya terkait lowongan *${job.title}* (${job.dept}).`)
+            : '';
         return `
             <div class="p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/30 hover:bg-white transition-colors">
                 <div class="flex items-start justify-between gap-2">
@@ -1785,9 +1787,9 @@ function renderJobVacancies() {
                 <p class="text-xs text-slate-600 mt-2 leading-relaxed whitespace-pre-line">${escHtml(job.desc)}</p>
                 <div class="mt-3 pt-2.5 border-t border-emerald-100 flex items-center justify-between">
                     <span class="text-[11px] text-slate-500">PIC: ${escHtml(job.author)}</span>
-                    <a href="${waUrl}" target="_blank" class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800">
+                    ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800">
                         <i class="fa-brands fa-whatsapp"></i> Kirim Referral ke HRD
-                    </a>
+                    </a>` : `<span class="text-[11px] text-slate-500">Hubungi HRD untuk referral</span>`}
                 </div>
             </div>
         `;
@@ -1801,6 +1803,7 @@ function handleAddJobVacancy(e) {
         showToast('Hanya HRD / Webmaster yang dapat mengisi lowongan pekerjaan.', 'error');
         return;
     }
+    const hrdWaFallback = (registeredUsers.find(u => u.role === 'HRD' && String(u.wa || '').trim()) || {}).wa || '';
     const newJob = {
         id: String(Date.now()),
         dateISO: todayStr,
@@ -1810,7 +1813,7 @@ function handleAddJobVacancy(e) {
         desc: document.getElementById('job-desc').value.trim(),
         author: currentUser.name,
         creatorEmail: currentUser.email,
-        waHrd: currentUser.wa || '6281234567811'
+        waHrd: currentUser.wa || hrdWaFallback
     };
     jobVacancies.unshift(newJob);
 
@@ -3918,7 +3921,7 @@ function renderWebmasterUsers() {
                     <button type="button" onclick="openEditUserModal(${idx})" title="Edit Nama, No. WhatsApp & Role" class="px-2.5 py-1 text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg mr-1"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit</button>
                     ${u.role !== 'GUEST' ? `<button type="button" onclick="resetUserPasswordByWebmasterUI(${idx})" title="Reset Password ke Default (12345678)" class="px-2 py-1 text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg mr-1"><i class="fa-solid fa-key"></i> Reset PW</button>` : ''}
                     <button type="button" onclick="switchToUserAccount(${idx})" title="Uji Login sebagai Akun Ini" class="px-2.5 py-1 text-[11px] font-semibold bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-700 rounded-lg mr-1">Uji Login</button>
-                    ${(!isSelf && u.email !== 'webmaster@kantor.id') ? `<button aria-label="Hapus User" type="button" onclick="deleteWebmasterUser(${idx})" title="Hapus User" class="jc-touch-btn p-2.5 text-slate-500 hover:text-rose-600 rounded-lg"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                    ${(!isSelf && !(u.role === 'WEBMASTER' && registeredUsers.filter(x => x.role === 'WEBMASTER').length <= 1)) ? `<button aria-label="Hapus User" type="button" onclick="deleteWebmasterUser(${idx})" title="Hapus User" class="jc-touch-btn p-2.5 text-slate-500 hover:text-rose-600 rounded-lg"><i class="fa-solid fa-trash-can"></i></button>` : ''}
                 </td>
             </tr>
         `;
