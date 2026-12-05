@@ -464,6 +464,7 @@ table,
 [id^="recap-"],
 [id^="loan-stat-"],
 [id^="leave-stat-"],
+[id^="hrd-stat-"],
 [id^="wm-stat-"] {
     font-variant-numeric: tabular-nums;
 }
@@ -570,7 +571,8 @@ main.jc-main-content {
         max-width: 100% !important;
     }
     #wm-report-section,
-    #designer-eval-section {
+    #designer-eval-section,
+    #view-hrd {
         border: none !important;
         box-shadow: none !important;
         border-radius: 0 !important;
@@ -578,19 +580,24 @@ main.jc-main-content {
     .print-show-block {
         display: block !important;
     }
-    body:not(.printing-designer-eval) .print-only {
+    body:not(.printing-designer-eval):not(.printing-hrd-report) .print-only {
         display: block !important;
     }
     body.printing-designer-eval .no-print-on-eval,
-    body.printing-designer-eval .print-only {
+    body.printing-designer-eval .print-only,
+    body.printing-hrd-report .print-only {
         display: none !important;
     }
     body.printing-designer-eval .eval-print-only {
         display: block !important;
     }
-    body.printing-designer-eval .eval-print-block {
+    body.printing-designer-eval .eval-print-block,
+    body.printing-hrd-report .hrd-print-block {
         break-inside: avoid;
         page-break-inside: avoid;
+    }
+    body.printing-hrd-report .hrd-print-only {
+        display: block !important;
     }
     table {
         width: 100% !important;

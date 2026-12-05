@@ -1238,6 +1238,17 @@ function applyRolePermissions() {
         defaultPwBanner.classList.toggle('hidden', isGuest || !currentUser.isDefaultPassword);
     }
 
+    // Tampilkan/sembunyikan menu Dashboard HRD (eksklusif HRD & Webmaster)
+    const canHrdDash = ['HRD', 'WEBMASTER'].includes(currentUser.role);
+    const navHrdWrap = document.getElementById('nav-hrd-wrapper');
+    if (navHrdWrap) navHrdWrap.classList.toggle('hidden', !canHrdDash);
+    if (!canHrdDash) {
+        const hrdViewEl = document.getElementById('view-hrd');
+        if (hrdViewEl && !hrdViewEl.classList.contains('hidden')) {
+            switchTab('dashboard');
+        }
+    }
+
     // Tampilkan/sembunyikan menu Webmaster
     document.getElementById('nav-webmaster-wrapper').classList.toggle('hidden', !perms.canManageUsers);
 
@@ -1290,7 +1301,7 @@ function applyRolePermissions() {
 
     // Jika Admin Gudang sedang berada di tab yang dibatasi, kembalikan ke Dashboard
     if (isAdminGudang) {
-        const restrictedViews = ['view-design', 'view-studio', 'view-meeting', 'view-knowledge', 'view-helper', 'view-webmaster'];
+        const restrictedViews = ['view-design', 'view-studio', 'view-meeting', 'view-knowledge', 'view-helper', 'view-hrd', 'view-webmaster'];
         const isOnRestricted = restrictedViews.some(vId => {
             const el = document.getElementById(vId);
             return el && !el.classList.contains('hidden');
@@ -1388,19 +1399,23 @@ function switchTab(tabName) {
         showToast('Akses Admin Gudang mencakup Dashboard Utama (Pengumuman & Loker), Peminjaman Produk, dan Pengajuan Cuti.', 'info');
         tabName = 'dashboard';
     }
+    if (tabName === 'hrd' && !canAccessHrdDashboard()) {
+        showToast('Akses ditolak: Dashboard HRD hanya untuk HRD & Webmaster.', 'error');
+        return;
+    }
     if (tabName === 'webmaster' && currentUser.role !== 'WEBMASTER') {
         showToast('Akses ditolak: Hanya Webmaster yang dapat membuka halaman ini.', 'error');
         return;
     }
 
-    const tabs = ['dashboard', 'design', 'studio', 'meeting', 'knowledge', 'loan', 'leave', 'helper', 'webmaster'];
+    const tabs = ['dashboard', 'design', 'studio', 'meeting', 'knowledge', 'loan', 'leave', 'helper', 'hrd', 'webmaster'];
     tabs.forEach(t => {
         const viewEl = document.getElementById(`view-${t}`);
         const navEl = document.getElementById(`nav-${t}`);
         if (viewEl) viewEl.classList.add('hidden');
         if (navEl) {
             navEl.classList.remove('bg-brand-600', 'bg-brand-700', 'bg-rose-600', 'bg-emerald-600', 'bg-purple-600', 'text-white', 'shadow-md', 'shadow-brand-600/20');
-            navEl.classList.add(t === 'webmaster' ? 'text-slate-200' : 'text-slate-300');
+            navEl.classList.add((t === 'webmaster' || t === 'hrd') ? 'text-slate-200' : 'text-slate-300');
         }
     });
 
@@ -1415,6 +1430,7 @@ function switchTab(tabName) {
     else if (tabName === 'loan') renderProductLoansTable();
     else if (tabName === 'leave') renderLeaveView();
     else if (tabName === 'helper') initHelperView();
+    else if (tabName === 'hrd') renderHrdDashboard(true);
     else if (tabName === 'webmaster') {
         renderWebmasterUsers();
         renderWebmasterHistory();
@@ -1422,7 +1438,7 @@ function switchTab(tabName) {
     const activeNav = document.getElementById(`nav-${tabName}`);
     if (activeNav) {
         activeNav.classList.remove('text-slate-300', 'text-slate-200', 'text-rose-300', 'text-emerald-300');
-        const activeBg = tabName === 'webmaster' ? 'bg-brand-700' : 'bg-brand-600';
+        const activeBg = (tabName === 'webmaster' || tabName === 'hrd') ? 'bg-brand-700' : 'bg-brand-600';
         activeNav.classList.add(activeBg, 'text-white', 'shadow-md');
     }
 
@@ -1435,6 +1451,7 @@ function switchTab(tabName) {
         loan: ['Peminjaman Produk', 'Pengajuan pinjam barang gudang, ACC Kapten/Kepala Divisi & pelacakan pengembalian'],
         leave: ['Pengajuan Cuti', 'Pengajuan cuti karyawan, ACC Kapten/Kepala Divisi & HRD, serta info sisa cuti (12 hari/tahun)'],
         helper: ['JC Helper AI', 'Asisten AI WhatsApp, basis pengetahuan SOP/FAQ & simulasi approval cepat'],
+        hrd: ['Dashboard HRD', 'Pantauan cuti on-going bulanan, histori tahunan, rekap kuota, peringatan & cetak laporan resmi'],
         webmaster: ['Dashboard Webmaster', 'Manajemen user, pengaturan role & pemantauan seluruh modul']
     };
     document.getElementById('page-title').textContent = titles[tabName][0];
@@ -1630,6 +1647,11 @@ function updateDashboardStats() {
     document.getElementById('wm-stat-orders').textContent = designOrders.length;
     document.getElementById('wm-stat-bookings').textContent = studioBookings.length + meetingBookings.length;
     document.getElementById('wm-stat-info').textContent = announcements.length + jobVacancies.length + products.length + productLoans.length;
+
+    // Notifikasi & Badge Khusus Dashboard HRD (HRD & Webmaster)
+    if (typeof updateHrdAlertsAndBadges === 'function') {
+        updateHrdAlertsAndBadges();
+    }
 }
 
 // --- 8. KONFIRMASI HAPUS ITEM UNIVERSAL ---
@@ -5166,6 +5188,7 @@ function renderLeaveView() {
 
     renderLeaveTable();
     if (canAccLeaveHrd()) renderLeaveQuotaSummary();
+    if (canAccessHrdDashboard() && activePortalTab === 'hrd') renderHrdDashboard(false);
 }
 
 function getVisibleLeavesForCurrentUser() {
@@ -5601,4 +5624,789 @@ function handleUpdateLeaveHrdAcc(leaveId, decision) {
             showToast(`ACC HRD Final untuk ${leaveId}: ${decision === 'Ya' ? 'Disetujui (kuota terpotong)' : decision}`, decision === 'Ya' ? 'success' : 'info');
         });
     }
+}
+
+// =========================================================================
+// --- 17. MODUL DASHBOARD HRD (EKSKLUSIF HRD & WEBMASTER) ---
+// =========================================================================
+const HRD_LOW_QUOTA_THRESHOLD = 3; // Peringatan jika sisa cuti tahunan <= 3 hari dari 12 hari
+const HRD_MONTH_NAMES_ID = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+let activeHrdSubTab = 'ongoing';
+let hrdMonthInitialized = false;
+let hrdLowQuotaToastShown = false;
+
+function canAccessHrdDashboard() {
+    return ['HRD', 'WEBMASTER'].includes(currentUser.role);
+}
+
+function getHrdSelectedYear() {
+    const el = document.getElementById('hrd-filter-year');
+    return Number(el && el.value) || todayObj.getFullYear();
+}
+
+function getHrdSelectedMonth() {
+    const el = document.getElementById('hrd-filter-month');
+    return (el && el.value) || String(todayObj.getMonth() + 1).padStart(2, '0');
+}
+
+function populateHrdFilters() {
+    const yearSel = document.getElementById('hrd-filter-year');
+    if (yearSel) {
+        const prev = yearSel.value;
+        const years = new Set([String(todayObj.getFullYear())]);
+        leaveRequests.forEach(lr => {
+            const y = String(lr.leaveYear || (lr.startDate || '').slice(0, 4));
+            if (/^\d{4}$/.test(y)) years.add(y);
+        });
+        const sorted = Array.from(years).sort((a, b) => Number(b) - Number(a));
+        yearSel.innerHTML = sorted.map(y => `<option value="${y}">${y}</option>`).join('');
+        yearSel.value = (prev && sorted.includes(prev)) ? prev : String(todayObj.getFullYear());
+    }
+
+    const monthSel = document.getElementById('hrd-filter-month');
+    if (monthSel && !hrdMonthInitialized) {
+        monthSel.value = String(todayObj.getMonth() + 1).padStart(2, '0');
+        hrdMonthInitialized = true;
+    }
+
+    const empSel = document.getElementById('hrd-history-employee');
+    if (empSel) {
+        const prevEmp = empSel.value || 'ALL';
+        const staffList = registeredUsers
+            .filter(u => u.role && u.role !== 'GUEST')
+            .slice()
+            .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        empSel.innerHTML = `<option value="ALL">Semua Karyawan</option>` + staffList.map(u => {
+            const val = (u.email || '').toLowerCase();
+            return `<option value="${escHtml(val)}">${escHtml(u.name)}</option>`;
+        }).join('');
+        if (Array.from(empSel.options).some(o => o.value === prevEmp)) {
+            empSel.value = prevEmp;
+        }
+    }
+}
+
+function computeHrdAnnualStaffStats(yearVal) {
+    const yr = Number(yearVal) || todayObj.getFullYear();
+    const staff = registeredUsers
+        .filter(u => u.role && u.role !== 'GUEST')
+        .slice()
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    return staff.map(u => {
+        const emailLower = (u.email || '').toLowerCase();
+        const quotaInfo = computeLeaveQuotaForUser(emailLower, yr);
+        const monthlyApproved = new Array(12).fill(0);
+
+        leaveRequests.forEach(lr => {
+            if ((lr.creatorEmail || '').toLowerCase() !== emailLower) return;
+            if (lr.hrdAcc !== 'Ya') return;
+            const days = enumerateIsoDates(lr.startDate, lr.endDate);
+            days.forEach(iso => {
+                if (Number(iso.slice(0, 4)) === yr) {
+                    const mIdx = Number(iso.slice(5, 7)) - 1;
+                    if (mIdx >= 0 && mIdx < 12) monthlyApproved[mIdx]++;
+                }
+            });
+        });
+
+        const remaining = quotaInfo.remaining;
+        const pendingDays = quotaInfo.pendingDays;
+        const projectedRemaining = Math.max(0, remaining - pendingDays);
+        const isExhausted = remaining <= 0;
+        const isLowQuota = remaining <= HRD_LOW_QUOTA_THRESHOLD;
+        const isProjectedLow = !isLowQuota && projectedRemaining <= HRD_LOW_QUOTA_THRESHOLD;
+
+        return {
+            user: u,
+            roleLabel: ROLE_PERMISSIONS[u.role]?.label || u.role,
+            quota: quotaInfo.quota,
+            approvedDays: quotaInfo.approvedDays,
+            pendingDays,
+            remaining,
+            projectedRemaining,
+            monthlyApproved,
+            specialApprovedMonth: quotaInfo.specialApprovedMonth,
+            specialActiveMonth: quotaInfo.specialActiveMonth,
+            isExhausted,
+            isLowQuota,
+            isProjectedLow
+        };
+    });
+}
+
+function updateHrdAlertsAndBadges() {
+    const canHrd = canAccessHrdDashboard();
+    const dashBanner = document.getElementById('dashboard-hrd-low-quota-alert');
+    const dashText = document.getElementById('dash-hrd-low-quota-text');
+    const navBadge = document.getElementById('badge-hrd-alert');
+
+    if (!canHrd) {
+        if (dashBanner) dashBanner.classList.add('hidden');
+        if (navBadge) navBadge.classList.add('hidden');
+        return;
+    }
+
+    const curYear = todayObj.getFullYear();
+    const stats = computeHrdAnnualStaffStats(curYear);
+    const lowStaff = stats.filter(s => s.isLowQuota);
+    const pendingHrd = leaveRequests.filter(lr =>
+        Number(lr.leaveYear || (lr.startDate || '').slice(0, 4)) === curYear &&
+        lr.leaderAcc !== 'Cancel' &&
+        lr.hrdAcc === 'Menunggu'
+    ).length;
+
+    const totalAlertCount = lowStaff.length + pendingHrd;
+    if (navBadge) {
+        navBadge.textContent = totalAlertCount;
+        navBadge.classList.toggle('hidden', totalAlertCount === 0);
+    }
+
+    if (dashBanner && dashText) {
+        if (lowStaff.length > 0) {
+            const previewNames = lowStaff.slice(0, 4).map(s => `${s.user.name} (sisa ${s.remaining}h)`).join(', ');
+            const extra = lowStaff.length > 4 ? ` +${lowStaff.length - 4} lainnya` : '';
+            dashText.textContent = `${lowStaff.length} karyawan memiliki sisa cuti tahun ${curYear} ≤ ${HRD_LOW_QUOTA_THRESHOLD} hari: ${previewNames}${extra}.`;
+            dashBanner.classList.remove('hidden');
+        } else {
+            dashBanner.classList.add('hidden');
+        }
+    }
+}
+
+function openHrdLowQuotaView() {
+    if (!canAccessHrdDashboard()) return;
+    switchTab('hrd');
+    switchHrdSubTab('recap');
+    const cb = document.getElementById('hrd-recap-only-low');
+    if (cb) {
+        cb.checked = true;
+        renderHrdAnnualRecap();
+    }
+}
+
+function switchHrdSubTab(subTab) {
+    if (!canAccessHrdDashboard()) return;
+    const validTabs = ['ongoing', 'history', 'recap'];
+    activeHrdSubTab = validTabs.includes(subTab) ? subTab : 'ongoing';
+
+    validTabs.forEach(t => {
+        const panel = document.getElementById(`hrd-panel-${t}`);
+        const btn = document.getElementById(`hrd-tab-${t}`);
+        const isActive = t === activeHrdSubTab;
+        if (panel) panel.classList.toggle('hidden', !isActive);
+        if (btn) {
+            btn.className = `flex-1 min-w-[155px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all ${
+                isActive ? 'font-extrabold bg-slate-900 text-white shadow-sm' : 'font-bold text-slate-600 hover:bg-white/70'
+            }`;
+        }
+    });
+
+    if (activeHrdSubTab === 'ongoing') renderHrdOngoingTable();
+    else if (activeHrdSubTab === 'history') renderHrdHistoryTable();
+    else renderHrdAnnualRecap();
+}
+
+function getHrdOngoingLeaves(yearVal, monthStr, searchQ = '') {
+    const prefix = `${yearVal}-${monthStr}`;
+    const q = String(searchQ || '').trim().toLowerCase();
+    return leaveRequests.filter(lr => {
+        const days = enumerateIsoDates(lr.startDate, lr.endDate);
+        const touchesMonth = days.some(d => d.startsWith(prefix)) || String(lr.startDate || '').startsWith(prefix);
+        if (!touchesMonth) return false;
+        if (q) {
+            const hay = `${lr.id} ${lr.employeeName} ${lr.division} ${lr.reason} ${lr.creatorEmail}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    }).sort((a, b) => {
+        const rank = item => {
+            const isCancel = item.leaderAcc === 'Cancel' || item.hrdAcc === 'Cancel';
+            if (isCancel) return 4;
+            if (item.hrdAcc === 'Ya' && item.startDate <= todayStr && item.endDate >= todayStr) return 0;
+            if (item.hrdAcc === 'Menunggu') return 1;
+            if (item.hrdAcc === 'Ya' && item.startDate >= todayStr) return 2;
+            return 3;
+        };
+        const diff = rank(a) - rank(b);
+        return diff !== 0 ? diff : String(b.startDate || '').localeCompare(String(a.startDate || ''));
+    });
+}
+
+function getHrdOngoingStatusMeta(lr) {
+    const isCancel = lr.leaderAcc === 'Cancel' || lr.hrdAcc === 'Cancel';
+    if (isCancel) {
+        return { label: 'Ditolak / Cancel', cls: 'bg-rose-100 text-rose-800 border-rose-200' };
+    }
+    if (lr.hrdAcc === 'Ya') {
+        if (lr.startDate <= todayStr && lr.endDate >= todayStr) {
+            return { label: 'Sedang Cuti Hari Ini', cls: 'bg-brand-600 text-white border-brand-700' };
+        }
+        if (lr.startDate > todayStr) {
+            return { label: 'Terjadwal (ACC HRD)', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+        }
+        return { label: 'Selesai (ACC HRD)', cls: 'bg-slate-100 text-slate-700 border-slate-200' };
+    }
+    if (lr.leaderAcc === 'Ya' && lr.hrdAcc === 'Menunggu') {
+        return { label: 'Menunggu ACC HRD', cls: 'bg-amber-100 text-amber-800 border-amber-200' };
+    }
+    return { label: 'Menunggu ACC Pimpinan', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+}
+
+function renderHrdDashboard(showToastOnLow = false) {
+    if (!canAccessHrdDashboard()) return;
+    populateHrdFilters();
+
+    const yearVal = getHrdSelectedYear();
+    const monthStr = getHrdSelectedMonth();
+    const monthName = HRD_MONTH_NAMES_ID[Number(monthStr) - 1] || monthStr;
+    const searchQ = (document.getElementById('hrd-filter-search')?.value || '').trim().toLowerCase();
+
+    const staffStats = computeHrdAnnualStaffStats(yearVal);
+    const lowQuotaStaff = staffStats.filter(s => s.isLowQuota);
+    const projectedLowStaff = staffStats.filter(s => s.isProjectedLow);
+
+    // 1. Banner Notifikasi Karyawan Hampir Habis Jatah Cuti
+    const lowBanner = document.getElementById('hrd-low-quota-banner');
+    const lowBadge = document.getElementById('hrd-low-quota-badge');
+    const lowList = document.getElementById('hrd-low-quota-list');
+    if (lowBanner && lowList && lowBadge) {
+        const alertTargets = lowQuotaStaff.concat(projectedLowStaff);
+        if (alertTargets.length > 0) {
+            lowBanner.classList.remove('hidden');
+            lowBadge.textContent = `${lowQuotaStaff.length} Kritis${projectedLowStaff.length ? ` • ${projectedLowStaff.length} Hampir (Pending)` : ''}`;
+            lowList.innerHTML = alertTargets.map(s => {
+                const pillCls = s.isExhausted
+                    ? 'bg-rose-600 text-white border-rose-700'
+                    : (s.isLowQuota ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-white text-amber-800 border-amber-200');
+                const labelTxt = s.isExhausted
+                    ? 'HABIS (0/12)'
+                    : (s.isLowQuota ? `Sisa ${s.remaining}/12 hr` : `Sisa ${s.remaining}h (Pending ${s.pendingDays}h)`);
+                const waBtn = s.user.wa
+                    ? `<a href="${buildWaUrl(s.user.wa, `Halo ${s.user.name}, info dari HRD JC PORTAL: sisa jatah cuti tahunan ${yearVal} Anda saat ini tersisa ${s.remaining} hari dari 12 hari.`)}" target="_blank" rel="noopener noreferrer" title="Ingatkan via WhatsApp" class="ml-1.5 underline font-extrabold"><i class="fa-brands fa-whatsapp"></i></a>`
+                    : '';
+                return `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold ${pillCls}"><i class="fa-solid fa-user-clock"></i> ${escHtml(s.user.name)} — ${labelTxt}${waBtn}</span>`;
+            }).join('');
+
+            if (showToastOnLow && lowQuotaStaff.length > 0 && !hrdLowQuotaToastShown) {
+                hrdLowQuotaToastShown = true;
+                showToast(`Perhatian HRD: ${lowQuotaStaff.length} karyawan memiliki sisa cuti tahun ${yearVal} ≤ ${HRD_LOW_QUOTA_THRESHOLD} hari.`, 'info');
+            }
+        } else {
+            lowBanner.classList.add('hidden');
+        }
+    }
+
+    // 2. KPI Cards
+    const ongoingAll = getHrdOngoingLeaves(yearVal, monthStr, '');
+    const ongoingActiveCount = ongoingAll.filter(lr => lr.leaderAcc !== 'Cancel' && lr.hrdAcc !== 'Cancel').length;
+    const yearLeaves = leaveRequests.filter(lr => Number(lr.leaveYear || (lr.startDate || '').slice(0, 4)) === yearVal);
+    const pendingHrdCount = yearLeaves.filter(lr => lr.leaderAcc !== 'Cancel' && lr.hrdAcc === 'Menunggu').length;
+    const approvedYearLeaves = yearLeaves.filter(lr => lr.hrdAcc === 'Ya');
+    const approvedYearDays = approvedYearLeaves.reduce((sum, lr) => sum + (Number(lr.daysCount) || 0), 0);
+
+    const elOngoing = document.getElementById('hrd-stat-ongoing');
+    const elOngoingSub = document.getElementById('hrd-stat-ongoing-sub');
+    const elPendingHrd = document.getElementById('hrd-stat-pending-hrd');
+    const elLowQ = document.getElementById('hrd-stat-low-quota');
+    const elLowSub = document.getElementById('hrd-stat-low-quota-sub');
+    const elTotalDays = document.getElementById('hrd-stat-total-days');
+    const elTotalSub = document.getElementById('hrd-stat-total-sub');
+
+    if (elOngoing) elOngoing.textContent = ongoingActiveCount;
+    if (elOngoingSub) elOngoingSub.textContent = `${monthName} ${yearVal} (${ongoingAll.length} total)`;
+    if (elPendingHrd) elPendingHrd.textContent = pendingHrdCount;
+    if (elLowQ) elLowQ.textContent = lowQuotaStaff.length;
+    if (elLowSub) elLowSub.textContent = `Dari ${staffStats.length} karyawan aktif (${yearVal})`;
+    if (elTotalDays) elTotalDays.textContent = `${approvedYearDays} Hari`;
+    if (elTotalSub) elTotalSub.textContent = `${approvedYearLeaves.length} pengajuan ACC HRD (${yearVal})`;
+
+    // 3. Render seluruh 3 tabel
+    renderHrdOngoingTable();
+    renderHrdHistoryTable();
+    renderHrdAnnualRecap();
+    updateHrdAlertsAndBadges();
+}
+
+function renderHrdOngoingTable() {
+    if (!canAccessHrdDashboard()) return;
+    const tbody = document.getElementById('hrd-ongoing-tbody');
+    const mobileCards = document.getElementById('hrd-ongoing-mobile-cards');
+    if (!tbody) return;
+
+    const yearVal = getHrdSelectedYear();
+    const monthStr = getHrdSelectedMonth();
+    const monthName = HRD_MONTH_NAMES_ID[Number(monthStr) - 1] || monthStr;
+    const searchQ = (document.getElementById('hrd-filter-search')?.value || '').trim().toLowerCase();
+
+    const headingEl = document.getElementById('hrd-ongoing-heading');
+    const pillEl = document.getElementById('hrd-ongoing-count-pill');
+    if (headingEl) headingEl.textContent = `Cuti On-Going — ${monthName} ${yearVal}`;
+
+    const rows = getHrdOngoingLeaves(yearVal, monthStr, searchQ);
+    if (pillEl) pillEl.textContent = `${rows.length} Pengajuan`;
+
+    if (rows.length === 0) {
+        const emptyMsg = `Tidak ada data cuti pada bulan ${monthName} ${yearVal}.`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-xs text-slate-500">${emptyMsg}</td></tr>`;
+        if (mobileCards) mobileCards.innerHTML = `<div class="p-8 text-center text-xs text-slate-500">${emptyMsg}</div>`;
+        return;
+    }
+
+    tbody.innerHTML = rows.map(lr => {
+        const safeId = escHtml(lr.id);
+        const st = getHrdOngoingStatusMeta(lr);
+        const rangeText = lr.startDate === lr.endDate
+            ? formatDateID(lr.startDate)
+            : `${formatDateID(lr.startDate)} – ${formatDateID(lr.endDate)}`;
+        const qInfo = computeLeaveQuotaForUser(lr.creatorEmail, yearVal);
+        const remCls = qInfo.remaining <= HRD_LOW_QUOTA_THRESHOLD
+            ? 'bg-rose-100 text-rose-800 border-rose-200'
+            : (qInfo.remaining <= 5 ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-emerald-100 text-emerald-800 border-emerald-200');
+        const isCancel = lr.leaderAcc === 'Cancel' || lr.hrdAcc === 'Cancel';
+
+        const leaderBadge = lr.leaderAcc === 'Ya'
+            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold">Ya</span>${lr.leaderAccBy ? `<span class="block text-[11px] text-slate-500 mt-0.5">${escHtml(lr.leaderAccBy)}</span>` : ''}`
+            : (lr.leaderAcc === 'Cancel'
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold">Cancel</span>`
+                : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-bold">Menunggu</span>`);
+
+        const hrdCell = (lr.hrdAcc === 'Menunggu' && !isCancel)
+            ? `<div class="no-print flex items-center gap-1.5">
+                    <button type="button" onclick="handleUpdateLeaveHrdAcc('${safeId}', 'Ya')" class="jc-touch-btn px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">ACC Ya</button>
+                    <button type="button" onclick="handleUpdateLeaveHrdAcc('${safeId}', 'Cancel')" class="jc-touch-btn px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold">Cancel</button>
+               </div><span class="hidden hrd-print-only font-bold">Menunggu</span>`
+            : (lr.hrdAcc === 'Ya'
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold">ACC Final</span>${lr.hrdAccBy ? `<span class="block text-[11px] text-slate-500 mt-0.5">${escHtml(lr.hrdAccBy)}</span>` : ''}`
+                : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold">${escHtml(lr.hrdAcc || 'Cancel')}</span>`);
+
+        return `
+            <tr class="hover:bg-slate-50/80 align-top">
+                <td class="py-3 px-4 whitespace-nowrap">
+                    <span class="font-extrabold text-slate-900 block">${safeId}</span>
+                    <span class="inline-flex items-center px-2 py-0.5 mt-1 rounded-full border text-[11px] font-bold ${st.cls}">${st.label}</span>
+                </td>
+                <td class="py-3 px-4">
+                    <p class="font-bold text-slate-900">${escHtml(lr.employeeName)}</p>
+                    <p class="text-[11px] text-slate-500">${escHtml(lr.division || '-')}</p>
+                </td>
+                <td class="py-3 px-4 whitespace-nowrap">
+                    <p class="font-bold text-slate-900">${escHtml(rangeText)}</p>
+                    <span class="text-[11px] font-semibold text-brand-600">${lr.daysCount} hari</span>
+                </td>
+                <td class="py-3 px-4 max-w-xs text-slate-700">${escHtml(lr.reason || '-')}</td>
+                <td class="py-3 px-4 whitespace-nowrap">${leaderBadge}</td>
+                <td class="py-3 px-4 whitespace-nowrap">${hrdCell}</td>
+                <td class="py-3 px-4 text-center whitespace-nowrap">
+                    <span class="inline-block px-2.5 py-0.5 rounded-full border font-extrabold ${remCls}">${qInfo.remaining} / ${qInfo.quota}</span>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    if (mobileCards) {
+        mobileCards.innerHTML = rows.map(lr => {
+            const safeId = escHtml(lr.id);
+            const st = getHrdOngoingStatusMeta(lr);
+            const rangeText = lr.startDate === lr.endDate
+                ? formatDateID(lr.startDate)
+                : `${formatDateID(lr.startDate)} – ${formatDateID(lr.endDate)}`;
+            const qInfo = computeLeaveQuotaForUser(lr.creatorEmail, yearVal);
+            const isCancel = lr.leaderAcc === 'Cancel' || lr.hrdAcc === 'Cancel';
+            const remCls = qInfo.remaining <= HRD_LOW_QUOTA_THRESHOLD ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800';
+            return `
+                <div class="p-4 space-y-2.5 bg-white">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-sm font-extrabold text-slate-900 truncate">${escHtml(lr.employeeName)}</p>
+                            <p class="text-[11px] text-slate-500">${safeId} • ${escHtml(lr.division || '-')}</p>
+                        </div>
+                        <span class="shrink-0 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${st.cls}">${st.label}</span>
+                    </div>
+                    <p class="text-xs font-bold text-slate-800">${escHtml(rangeText)} <span class="text-brand-600">(${lr.daysCount} hari)</span></p>
+                    <p class="text-xs text-slate-600">${escHtml(lr.reason || '-')}</p>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${remCls}">Sisa Kuota: ${qInfo.remaining}/${qInfo.quota}</span>
+                        ${(lr.hrdAcc === 'Menunggu' && !isCancel) ? `
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="handleUpdateLeaveHrdAcc('${safeId}', 'Ya')" class="jc-touch-btn px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">ACC HRD</button>
+                                <button type="button" onclick="handleUpdateLeaveHrdAcc('${safeId}', 'Cancel')" class="jc-touch-btn px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Cancel</button>
+                            </div>
+                        ` : `<span class="text-[11px] font-bold text-slate-500">Pimpinan: ${escHtml(lr.leaderAcc)} • HRD: ${escHtml(lr.hrdAcc)}</span>`}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+}
+
+function getHrdFilteredHistory(yearVal) {
+    const searchQ = (document.getElementById('hrd-filter-search')?.value || '').trim().toLowerCase();
+    const empFilter = (document.getElementById('hrd-history-employee')?.value || 'ALL').toLowerCase();
+    const statusFilter = document.getElementById('hrd-history-status')?.value || 'ALL';
+
+    return leaveRequests.filter(lr => {
+        if (Number(lr.leaveYear || (lr.startDate || '').slice(0, 4)) !== yearVal) return false;
+        if (empFilter !== 'all' && (lr.creatorEmail || '').toLowerCase() !== empFilter) return false;
+        const isCancel = lr.leaderAcc === 'Cancel' || lr.hrdAcc === 'Cancel';
+        const isApproved = lr.hrdAcc === 'Ya';
+        const isPending = !isCancel && !isApproved;
+        if (statusFilter === 'APPROVED' && !isApproved) return false;
+        if (statusFilter === 'PENDING' && !isPending) return false;
+        if (statusFilter === 'CANCEL' && !isCancel) return false;
+        if (searchQ) {
+            const hay = `${lr.id} ${lr.employeeName} ${lr.division} ${lr.reason} ${lr.creatorEmail}`.toLowerCase();
+            if (!hay.includes(searchQ)) return false;
+        }
+        return true;
+    }).sort((a, b) => String(b.startDate || '').localeCompare(String(a.startDate || '')));
+}
+
+function renderHrdHistoryTable() {
+    if (!canAccessHrdDashboard()) return;
+    const tbody = document.getElementById('hrd-history-tbody');
+    const mobileCards = document.getElementById('hrd-history-mobile-cards');
+    if (!tbody) return;
+
+    const yearVal = getHrdSelectedYear();
+    const headingEl = document.getElementById('hrd-history-heading');
+    if (headingEl) headingEl.textContent = `Histori Pengajuan Cuti Tahun ${yearVal}`;
+
+    const rows = getHrdFilteredHistory(yearVal);
+    if (rows.length === 0) {
+        const emptyMsg = `Belum ada histori pengajuan cuti untuk filter tahun ${yearVal}.`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-xs text-slate-500">${emptyMsg}</td></tr>`;
+        if (mobileCards) mobileCards.innerHTML = `<div class="p-8 text-center text-xs text-slate-500">${emptyMsg}</div>`;
+        return;
+    }
+
+    tbody.innerHTML = rows.map(lr => {
+        const mIdx = Number(String(lr.startDate || '').slice(5, 7)) - 1;
+        const mName = HRD_MONTH_NAMES_ID[mIdx] || '-';
+        const rangeText = lr.startDate === lr.endDate
+            ? formatDateID(lr.startDate)
+            : `${formatDateID(lr.startDate)} – ${formatDateID(lr.endDate)}`;
+        const lCls = lr.leaderAcc === 'Ya' ? 'bg-emerald-100 text-emerald-800' : (lr.leaderAcc === 'Cancel' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800');
+        const hCls = lr.hrdAcc === 'Ya' ? 'bg-emerald-100 text-emerald-800' : (lr.hrdAcc === 'Cancel' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800');
+        return `
+            <tr class="hover:bg-slate-50/80 align-top">
+                <td class="py-3 px-4 whitespace-nowrap">
+                    <span class="font-extrabold text-slate-900 block">${escHtml(lr.id)}</span>
+                    <span class="text-[11px] text-slate-500">${escHtml(formatDateID(lr.dateISO || lr.startDate))}</span>
+                </td>
+                <td class="py-3 px-4">
+                    <p class="font-bold text-slate-900">${escHtml(lr.employeeName)}</p>
+                    <p class="text-[11px] text-slate-500">${escHtml(lr.division || '-')}</p>
+                </td>
+                <td class="py-3 px-4 whitespace-nowrap font-semibold text-slate-700">${escHtml(mName)}</td>
+                <td class="py-3 px-4 whitespace-nowrap">
+                    <p class="font-bold text-slate-900">${escHtml(rangeText)}</p>
+                    <span class="text-[11px] font-semibold text-brand-600">${lr.daysCount} hari</span>
+                </td>
+                <td class="py-3 px-4 max-w-xs text-slate-700">${escHtml(lr.reason || '-')}</td>
+                <td class="py-3 px-4 whitespace-nowrap">
+                    <span class="inline-block px-2 py-0.5 rounded-md font-bold ${lCls}">${escHtml(lr.leaderAcc)}</span>
+                    ${lr.leaderAccBy ? `<span class="block text-[11px] text-slate-500 mt-0.5">${escHtml(lr.leaderAccBy)}</span>` : ''}
+                </td>
+                <td class="py-3 px-4 whitespace-nowrap">
+                    <span class="inline-block px-2 py-0.5 rounded-md font-bold ${hCls}">${escHtml(lr.hrdAcc)}</span>
+                    ${lr.hrdAccBy ? `<span class="block text-[11px] text-slate-500 mt-0.5">${escHtml(lr.hrdAccBy)}</span>` : ''}
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    if (mobileCards) {
+        mobileCards.innerHTML = rows.map(lr => {
+            const mIdx = Number(String(lr.startDate || '').slice(5, 7)) - 1;
+            const mName = HRD_MONTH_NAMES_ID[mIdx] || '-';
+            const rangeText = lr.startDate === lr.endDate
+                ? formatDateID(lr.startDate)
+                : `${formatDateID(lr.startDate)} – ${formatDateID(lr.endDate)}`;
+            const hCls = lr.hrdAcc === 'Ya' ? 'bg-emerald-100 text-emerald-800' : (lr.hrdAcc === 'Cancel' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800');
+            return `
+                <div class="p-4 space-y-2 bg-white">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-sm font-extrabold text-slate-900 truncate">${escHtml(lr.employeeName)}</p>
+                            <p class="text-[11px] text-slate-500">${escHtml(lr.id)} • ${escHtml(mName)} ${yearVal} • ${escHtml(lr.division || '-')}</p>
+                        </div>
+                        <span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${hCls}">HRD: ${escHtml(lr.hrdAcc)}</span>
+                    </div>
+                    <p class="text-xs font-bold text-slate-800">${escHtml(rangeText)} <span class="text-brand-600">(${lr.daysCount} hari)</span></p>
+                    <p class="text-xs text-slate-600">${escHtml(lr.reason || '-')}</p>
+                    <p class="text-[11px] text-slate-500 pt-1 border-t border-slate-100">ACC Pimpinan: <strong>${escHtml(lr.leaderAcc)}</strong>${lr.leaderAccBy ? ` (${escHtml(lr.leaderAccBy)})` : ''}</p>
+                </div>
+            `;
+        }).join('');
+    }
+}
+
+function getHrdFilteredRecapRows(yearVal) {
+    const searchQ = (document.getElementById('hrd-filter-search')?.value || '').trim().toLowerCase();
+    const onlyLow = Boolean(document.getElementById('hrd-recap-only-low')?.checked);
+    return computeHrdAnnualStaffStats(yearVal).filter(s => {
+        if (onlyLow && !s.isLowQuota && !s.isProjectedLow) return false;
+        if (searchQ) {
+            const hay = `${s.user.name} ${s.user.email} ${s.roleLabel}`.toLowerCase();
+            if (!hay.includes(searchQ)) return false;
+        }
+        return true;
+    });
+}
+
+function renderHrdAnnualRecap() {
+    if (!canAccessHrdDashboard()) return;
+    const tbody = document.getElementById('hrd-recap-tbody');
+    const tfoot = document.getElementById('hrd-recap-tfoot');
+    const mobileCards = document.getElementById('hrd-recap-mobile-cards');
+    if (!tbody) return;
+
+    const yearVal = getHrdSelectedYear();
+    const headingEl = document.getElementById('hrd-recap-heading');
+    if (headingEl) headingEl.textContent = `Rekap Cuti Tahunan Karyawan ${yearVal}`;
+
+    const rows = getHrdFilteredRecapRows(yearVal);
+    if (rows.length === 0) {
+        const emptyMsg = 'Tidak ada data karyawan sesuai filter.';
+        tbody.innerHTML = `<tr><td colspan="17" class="py-10 text-center text-xs text-slate-500">${emptyMsg}</td></tr>`;
+        if (tfoot) tfoot.innerHTML = '';
+        if (mobileCards) mobileCards.innerHTML = `<div class="p-8 text-center text-xs text-slate-500">${emptyMsg}</div>`;
+        return;
+    }
+
+    const monthlyTotals = new Array(12).fill(0);
+    let totalApproved = 0;
+    let totalPending = 0;
+    let totalRemaining = 0;
+
+    tbody.innerHTML = rows.map(s => {
+        totalApproved += s.approvedDays;
+        totalPending += s.pendingDays;
+        totalRemaining += s.remaining;
+
+        const monthCells = s.monthlyApproved.map((cnt, idx) => {
+            monthlyTotals[idx] += cnt;
+            if (cnt === 0) return `<td class="py-2.5 px-1.5 text-center text-slate-500">·</td>`;
+            const cls = cnt > 1 ? 'bg-amber-100 text-amber-900 font-extrabold' : 'bg-emerald-50 text-emerald-800 font-bold';
+            return `<td class="py-2.5 px-1.5 text-center ${cls}">${cnt}</td>`;
+        }).join('');
+
+        const statusBadge = s.isExhausted
+            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold"><i class="fa-solid fa-circle-exclamation"></i> Habis</span>`
+            : (s.isLowQuota
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold"><i class="fa-solid fa-triangle-exclamation"></i> Hampir Habis</span>`
+                : (s.isProjectedLow
+                    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">Pending Kritis</span>`
+                    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">Aman</span>`));
+
+        const remCls = s.isExhausted ? 'text-rose-700 font-extrabold' : (s.isLowQuota ? 'text-amber-700 font-extrabold' : 'text-emerald-700 font-extrabold');
+        const rowBg = s.isExhausted ? 'bg-rose-50/40' : (s.isLowQuota ? 'bg-amber-50/40' : '');
+
+        return `
+            <tr class="${rowBg} hover:bg-slate-50/80">
+                <td class="py-2.5 px-3.5 whitespace-nowrap">
+                    <p class="font-bold text-slate-900">${escHtml(s.user.name)}</p>
+                    <p class="text-[11px] text-slate-500">${escHtml(s.roleLabel)}</p>
+                </td>
+                ${monthCells}
+                <td class="py-2.5 px-2.5 text-center font-extrabold text-slate-900">${s.approvedDays}</td>
+                <td class="py-2.5 px-2.5 text-center font-bold text-amber-600">${s.pendingDays}</td>
+                <td class="py-2.5 px-2.5 text-center ${remCls}">${s.remaining} / ${s.quota}</td>
+                <td class="py-2.5 px-3 whitespace-nowrap">${statusBadge}</td>
+            </tr>
+        `;
+    }).join('');
+
+    if (tfoot) {
+        const mFootCells = monthlyTotals.map(v => `<td class="py-3 px-1.5 text-center">${v || '0'}</td>`).join('');
+        tfoot.innerHTML = `
+            <tr>
+                <td class="py-3 px-3.5">TOTAL (${rows.length} Karyawan)</td>
+                ${mFootCells}
+                <td class="py-3 px-2.5 text-center text-brand-700">${totalApproved}</td>
+                <td class="py-3 px-2.5 text-center text-amber-700">${totalPending}</td>
+                <td class="py-3 px-2.5 text-center text-emerald-700">${totalRemaining}</td>
+                <td class="py-3 px-3">Kuota: ${rows.length * 12} hr</td>
+            </tr>
+        `;
+    }
+
+    if (mobileCards) {
+        mobileCards.innerHTML = rows.map(s => {
+            const usedMonths = s.monthlyApproved
+                .map((v, i) => v > 0 ? `${HRD_MONTH_NAMES_ID[i].slice(0, 3)}: ${v}h` : '')
+                .filter(Boolean)
+                .join(' • ');
+            const badgeCls = s.isExhausted
+                ? 'bg-rose-600 text-white'
+                : (s.isLowQuota ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-800');
+            const badgeTxt = s.isExhausted ? 'HABIS (0/12)' : `Sisa ${s.remaining}/12`;
+            return `
+                <div class="p-4 space-y-2 bg-white">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-sm font-extrabold text-slate-900 truncate">${escHtml(s.user.name)}</p>
+                            <p class="text-[11px] text-slate-500 truncate">${escHtml(s.roleLabel)}</p>
+                        </div>
+                        <span class="shrink-0 px-2.5 py-0.5 rounded-full text-xs font-extrabold ${badgeCls}">${badgeTxt}</span>
+                    </div>
+                    <p class="text-[11px] text-slate-600">Terpakai ACC HRD: <strong>${s.approvedDays} hr</strong> • Menunggu ACC: <strong class="text-amber-600">${s.pendingDays} hr</strong></p>
+                    <p class="text-[11px] text-slate-500 pt-1 border-t border-slate-100">${usedMonths ? `Rincian bulan: ${escHtml(usedMonths)}` : 'Belum ada pemakaian cuti ACC HRD di tahun ini.'}</p>
+                </div>
+            `;
+        }).join('');
+    }
+}
+
+function getHrdActiveExportDataset() {
+    const yearVal = getHrdSelectedYear();
+    const monthStr = getHrdSelectedMonth();
+    const monthName = HRD_MONTH_NAMES_ID[Number(monthStr) - 1] || monthStr;
+    const searchQ = (document.getElementById('hrd-filter-search')?.value || '').trim().toLowerCase();
+
+    if (activeHrdSubTab === 'ongoing') {
+        const list = getHrdOngoingLeaves(yearVal, monthStr, searchQ);
+        return {
+            sheetTitle: `Laporan Cuti On-Going ${monthName} ${yearVal}`,
+            fileBase: `JC_HRD_Cuti_OnGoing_${yearVal}-${monthStr}`,
+            periodLabel: `${monthName} ${yearVal}`,
+            headers: ['ID', 'Status', 'Karyawan', 'Email', 'Divisi', 'Tanggal Mulai', 'Tanggal Selesai', 'Durasi (Hari)', 'Alasan', 'ACC Pimpinan', 'ACC HRD Final', 'Sisa Kuota'],
+            rows: list.map(lr => {
+                const st = getHrdOngoingStatusMeta(lr);
+                const qInfo = computeLeaveQuotaForUser(lr.creatorEmail, yearVal);
+                return [
+                    lr.id, st.label, lr.employeeName, lr.creatorEmail, lr.division || '-',
+                    lr.startDate, lr.endDate, lr.daysCount, lr.reason || '-',
+                    lr.leaderAccBy ? `${lr.leaderAcc} (${lr.leaderAccBy})` : lr.leaderAcc,
+                    lr.hrdAccBy ? `${lr.hrdAcc} (${lr.hrdAccBy})` : lr.hrdAcc,
+                    `${qInfo.remaining} / ${qInfo.quota}`
+                ];
+            })
+        };
+    }
+
+    if (activeHrdSubTab === 'history') {
+        const list = getHrdFilteredHistory(yearVal);
+        return {
+            sheetTitle: `Histori Cuti Tahunan ${yearVal}`,
+            fileBase: `JC_HRD_Histori_Cuti_${yearVal}`,
+            periodLabel: `Tahun ${yearVal} (Januari – Desember)`,
+            headers: ['ID', 'Tanggal Ajuan', 'Karyawan', 'Email', 'Divisi', 'Bulan', 'Tanggal Mulai', 'Tanggal Selesai', 'Durasi (Hari)', 'Alasan', 'ACC Pimpinan', 'ACC HRD Final'],
+            rows: list.map(lr => {
+                const mIdx = Number(String(lr.startDate || '').slice(5, 7)) - 1;
+                return [
+                    lr.id, lr.dateISO || lr.startDate, lr.employeeName, lr.creatorEmail, lr.division || '-',
+                    HRD_MONTH_NAMES_ID[mIdx] || '-', lr.startDate, lr.endDate, lr.daysCount, lr.reason || '-',
+                    lr.leaderAccBy ? `${lr.leaderAcc} (${lr.leaderAccBy})` : lr.leaderAcc,
+                    lr.hrdAccBy ? `${lr.hrdAcc} (${lr.hrdAccBy})` : lr.hrdAcc
+                ];
+            })
+        };
+    }
+
+    const recapList = getHrdFilteredRecapRows(yearVal);
+    return {
+        sheetTitle: `Rekap Cuti Tahunan Karyawan ${yearVal}`,
+        fileBase: `JC_HRD_Rekap_Tahunan_${yearVal}`,
+        periodLabel: `Tahun ${yearVal} (Matriks Jan – Des)`,
+        headers: [
+            'Karyawan', 'Email', 'Role',
+            'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+            'Jatah Tahunan', 'Terpakai (ACC HRD)', 'Menunggu ACC', 'Sisa Cuti', 'Status Kuota'
+        ],
+        rows: recapList.map(s => [
+            s.user.name, s.user.email, s.roleLabel,
+            ...s.monthlyApproved,
+            s.quota, s.approvedDays, s.pendingDays, s.remaining,
+            s.isExhausted ? 'HABIS' : (s.isLowQuota ? 'HAMPIR HABIS' : (s.isProjectedLow ? 'PENDING KRITIS' : 'AMAN'))
+        ])
+    };
+}
+
+function triggerFileDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function exportHrdReportCsv() {
+    if (!canAccessHrdDashboard()) {
+        showToast('Akses ditolak: Ekspor laporan hanya untuk HRD & Webmaster.', 'error');
+        return;
+    }
+    const ds = getHrdActiveExportDataset();
+    const csvEscape = val => {
+        const str = String(val === null || val === undefined ? '' : val);
+        return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const csvLines = [
+        ds.headers.map(csvEscape).join(','),
+        ...ds.rows.map(r => r.map(csvEscape).join(','))
+    ];
+    const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    triggerFileDownload(blob, `${ds.fileBase}.csv`);
+    showToast(`File CSV siap untuk Google Sheets / Excel (${ds.rows.length} baris).`, 'success');
+}
+
+function exportHrdReportExcel() {
+    if (!canAccessHrdDashboard()) {
+        showToast('Akses ditolak: Ekspor laporan hanya untuk HRD & Webmaster.', 'error');
+        return;
+    }
+    const ds = getHrdActiveExportDataset();
+    const nowStr = new Date().toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+    const thHtml = ds.headers.map(h => `<th style="background:#141416;color:#ffffff;font-weight:bold;border:1px solid #333336;padding:6px 8px;">${escHtml(h)}</th>`).join('');
+    const bodyHtml = ds.rows.map(r => `<tr>${r.map(cell => `<td style="border:1px solid #cccccc;padding:5px 8px;mso-number-format:'\\@';">${escHtml(cell)}</td>`).join('')}</tr>`).join('');
+
+    const htmlDoc = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><title>${escHtml(ds.sheetTitle)}</title></head><body>` +
+        `<h2 style="font-family:Arial,sans-serif;margin:0 0 4px;">JOGJA HOLYC MOTORINDO — ${escHtml(ds.sheetTitle)}</h2>` +
+        `<p style="font-family:Arial,sans-serif;font-size:12px;color:#4b4b4f;margin:0 0 12px;">Periode: ${escHtml(ds.periodLabel)} | Dicetak oleh: ${escHtml(currentUser.name)} (${escHtml(nowStr)} WIB)</p>` +
+        `<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;"><thead><tr>${thHtml}</tr></thead><tbody>${bodyHtml}</tbody></table></body></html>`;
+
+    const blob = new Blob(['\uFEFF' + htmlDoc], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    triggerFileDownload(blob, `${ds.fileBase}.xls`);
+    showToast(`File Excel (.xls) berhasil diunduh (${ds.rows.length} baris).`, 'success');
+}
+
+function printHrdReport() {
+    if (!canAccessHrdDashboard()) {
+        showToast('Akses ditolak: Cetak laporan hanya untuk HRD & Webmaster.', 'error');
+        return;
+    }
+    const ds = getHrdActiveExportDataset();
+    const nowStr = new Date().toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+
+    const elTitle = document.getElementById('hrd-print-title');
+    const elPeriod = document.getElementById('hrd-print-period');
+    const elBy = document.getElementById('hrd-print-by');
+    const elTime = document.getElementById('hrd-print-time');
+    const elSign = document.getElementById('hrd-print-sign-name');
+
+    if (elTitle) elTitle.textContent = ds.sheetTitle.toUpperCase();
+    if (elPeriod) elPeriod.textContent = `Periode: ${ds.periodLabel}`;
+    if (elBy) elBy.textContent = `${currentUser.name} (${currentUser.email})`;
+    if (elTime) elTime.textContent = `${nowStr} WIB`;
+    if (elSign) elSign.textContent = currentUser.name;
+
+    document.body.classList.add('printing-hrd-report');
+    const cleanup = () => {
+        document.body.classList.remove('printing-hrd-report');
+        window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    setTimeout(cleanup, 1200);
 }
