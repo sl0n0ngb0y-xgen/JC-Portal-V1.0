@@ -403,6 +403,176 @@ const ROLE_PERMISSIONS = {
         canManageLoanStatus: true,
         canAccLoanWarehouse: true
     },
+    KEPALA_GUDANG: {
+        label: 'Kepala Gudang',
+        summary: 'Semua modul operasional (Job Tracker, Studio, Meeting, PK, Pinjam Produk, Cuti), buat pengumuman/PK, ACC Pimpinan & ACC Gudang',
+        canCreateAnnouncement: true,
+        canCreateJob: false,
+        canBookStudio: true,
+        canBookMeeting: true,
+        canCreatePK: true,
+        canCreateOrder: true,
+        canEditDesignProgress: false,
+        canAccOrder: true,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: true,
+        canManageLoanStatus: true,
+        canAccLoanWarehouse: true
+    },
+    STAFF_ADMIN: {
+        label: 'Staff Admin',
+        summary: 'Dashboard Utama, Job Tracker, Jadwal Studio Foto, Jadwal Ruang Meeting, Product Knowledge, Pinjam Produk & Pengajuan Cuti',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: true,
+        canBookMeeting: true,
+        canCreatePK: false,
+        canCreateOrder: true,
+        canEditDesignProgress: false,
+        canAccOrder: true,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    TIM_KONTEN_HARVYMX: {
+        label: 'Tim Konten (HarvyMX)',
+        summary: 'Dashboard Utama, Job Tracker, Jadwal Studio Foto, Jadwal Ruang Meeting, Product Knowledge, Pinjam Produk & Pengajuan Cuti',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: true,
+        canBookMeeting: true,
+        canCreatePK: false,
+        canCreateOrder: true,
+        canEditDesignProgress: false,
+        canAccOrder: true,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    TIM_KONTEN_FREEDAY: {
+        label: 'Tim Konten (Freeday)',
+        summary: 'Dashboard Utama, Job Tracker, Jadwal Studio Foto, Jadwal Ruang Meeting, Product Knowledge, Pinjam Produk & Pengajuan Cuti',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: true,
+        canBookMeeting: true,
+        canCreatePK: false,
+        canCreateOrder: true,
+        canEditDesignProgress: false,
+        canAccOrder: true,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    TIM_KONTEN_TOKO: {
+        label: 'Tim Konten (Toko)',
+        summary: 'Dashboard Utama, Job Tracker, Jadwal Studio Foto, Jadwal Ruang Meeting, Product Knowledge, Pinjam Produk & Pengajuan Cuti',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: true,
+        canBookMeeting: true,
+        canCreatePK: false,
+        canCreateOrder: true,
+        canEditDesignProgress: false,
+        canAccOrder: true,
+        canManageUsers: false,
+        canRequestLoan: true,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    STAFF_GUDANG: {
+        label: 'Staff Gudang',
+        summary: 'Akses terbatas: Dashboard Utama, Product Knowledge & Pengajuan Cuti',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: false,
+        canBookMeeting: false,
+        canCreatePK: false,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: false,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    STAFF_PACKING_ONLINE: {
+        label: 'Staff Packing Online',
+        summary: 'Akses terbatas: Dashboard Utama, Product Knowledge & Pengajuan Cuti',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: false,
+        canBookMeeting: false,
+        canCreatePK: false,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: false,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    STAFF_REPACK: {
+        label: 'Staff Repack',
+        summary: 'Akses terbatas: Dashboard Utama, Product Knowledge & Pengajuan Cuti',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: false,
+        canBookMeeting: false,
+        canCreatePK: false,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: false,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    STAFF_RETUR: {
+        label: 'Staff Retur',
+        summary: 'Akses terbatas: Dashboard Utama, Product Knowledge & Pengajuan Cuti',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: false,
+        canBookMeeting: false,
+        canCreatePK: false,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: false,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
+    DRIVER: {
+        label: 'Driver',
+        summary: 'Akses terbatas: Dashboard Utama, Product Knowledge & Pengajuan Cuti',
+        canCreateAnnouncement: false,
+        canCreateJob: false,
+        canBookStudio: false,
+        canBookMeeting: false,
+        canCreatePK: false,
+        canCreateOrder: false,
+        canEditDesignProgress: false,
+        canAccOrder: false,
+        canManageUsers: false,
+        canRequestLoan: false,
+        canAccLoanLeader: false,
+        canManageLoanStatus: false,
+        canAccLoanWarehouse: false
+    },
     GUEST: {
         label: 'Guest (Tamu)',
         summary: 'Read-Only (Hanya Pengumuman HRD & Info Lowongan Kerja)',
@@ -421,6 +591,25 @@ const ROLE_PERMISSIONS = {
         canAccLoanWarehouse: false
     }
 };
+
+const BASIC_STAFF_ROLES = new Set([
+    'STAFF_GUDANG',
+    'STAFF_PACKING_ONLINE',
+    'STAFF_REPACK',
+    'STAFF_RETUR',
+    'DRIVER'
+]);
+
+function getRoleAllowedTabs(role) {
+    const r = String(role || 'GUEST').toUpperCase();
+    if (r === 'GUEST') return new Set(['dashboard']);
+    if (r === 'ADMIN_GUDANG') return new Set(['dashboard', 'loan', 'leave']);
+    if (BASIC_STAFF_ROLES.has(r)) return new Set(['dashboard', 'knowledge', 'leave']);
+    const allowed = new Set(['dashboard', 'design', 'studio', 'meeting', 'knowledge', 'loan', 'leave', 'helper']);
+    if (r === 'HRD' || r === 'WEBMASTER') allowed.add('hrd');
+    if (r === 'WEBMASTER') allowed.add('webmaster');
+    return allowed;
+}
 
 // --- 2. STATE PENGGUNA & WHITELIST (DIISI REAL-TIME DARI SUPABASE) ---
 let registeredUsers = [];
@@ -568,7 +757,7 @@ window.jcApplyRealtimeChange = function(targetName, eventType, keyField, mappedN
             } else if (eventType === 'UPDATE' && prevItem) {
                 if (prevItem.status !== mappedNew.status && mappedNew.creatorEmail === meEmail) {
                     showToast(`Status peminjaman "${mappedNew.productName}" berubah menjadi: ${mappedNew.status}`, 'success');
-                } else if (prevItem.leaderAcc !== mappedNew.leaderAcc && currentUser.role === 'ADMIN_GUDANG' && mappedNew.leaderAcc === 'Ya') {
+                } else if (prevItem.leaderAcc !== mappedNew.leaderAcc && ['ADMIN_GUDANG', 'KEPALA_GUDANG'].includes(currentUser.role) && mappedNew.leaderAcc === 'Ya') {
                     showToast(`Peminjaman "${mappedNew.productName}" di-ACC Pimpinan — siap disiapkan!`, 'info');
                 }
             }
@@ -1206,6 +1395,8 @@ function applyRolePermissions() {
     const perms = ROLE_PERMISSIONS[currentUser.role] || ROLE_PERMISSIONS.GUEST;
     const isGuest = currentUser.role === 'GUEST';
     const isAdminGudang = currentUser.role === 'ADMIN_GUDANG';
+    const isBasicStaff = BASIC_STAFF_ROLES.has(currentUser.role);
+    const allowedTabs = getRoleAllowedTabs(currentUser.role);
     const initials = currentUser.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
 
     document.getElementById('sidebar-avatar').textContent = initials;
@@ -1214,16 +1405,24 @@ function applyRolePermissions() {
     document.getElementById('header-role-text').textContent = perms.label;
     document.getElementById('form-creator-preview').textContent = `${currentUser.name} (${currentUser.email})`;
 
-    // Sembunyikan menu modul lain & tombol notif perangkat untuk Guest dan Admin Gudang
-    ['nav-design', 'nav-studio', 'nav-meeting', 'nav-knowledge', 'nav-helper', 'btn-device-notif'].forEach(elId => {
+    // Tampilkan/sembunyikan menu navigasi sidebar sesuai hak akses modul masing-masing role
+    const navMap = {
+        design: 'nav-design',
+        studio: 'nav-studio',
+        meeting: 'nav-meeting',
+        knowledge: 'nav-knowledge',
+        loan: 'nav-loan',
+        leave: 'nav-leave',
+        helper: 'nav-helper'
+    };
+    Object.entries(navMap).forEach(([tabKey, elId]) => {
         const el = document.getElementById(elId);
-        if (el) el.classList.toggle('hidden', isGuest || isAdminGudang);
+        if (el) el.classList.toggle('hidden', !allowedTabs.has(tabKey));
     });
-    // Menu Peminjaman Produk, Pengajuan Cuti & Ganti Password tetap tampil untuk Admin Gudang, hanya disembunyikan pada mode Guest
-    ['nav-loan', 'nav-leave', 'btn-sidebar-change-pw'].forEach(elId => {
-        const el = document.getElementById(elId);
-        if (el) el.classList.toggle('hidden', isGuest);
-    });
+    const btnDeviceNotif = document.getElementById('btn-device-notif');
+    if (btnDeviceNotif) btnDeviceNotif.classList.toggle('hidden', !allowedTabs.has('design'));
+    const btnSidebarChangePw = document.getElementById('btn-sidebar-change-pw');
+    if (btnSidebarChangePw) btnSidebarChangePw.classList.toggle('hidden', isGuest);
 
     // Kontrol tombol & sub-tab Modul Pengajuan Cuti (HRD Ringan)
     const canViewLeaveQuotaAll = ['HRD', 'WEBMASTER'].includes(currentUser.role);
@@ -1287,23 +1486,30 @@ function applyRolePermissions() {
         switchDesignSubTab(activeDesignSubTab || 'queue');
     }
 
-    // Mode khusus Guest & Admin Gudang pada Dashboard Utama
+    // Mode kartu pintasan pada Dashboard Utama sesuai modul yang diizinkan untuk role aktif
     const quickCards = document.getElementById('dashboard-quick-cards');
     const annSubtitle = document.getElementById('announcement-subtitle');
     if (quickCards) {
         quickCards.classList.toggle('hidden', isGuest);
-        ['quick-card-design', 'quick-card-studio', 'quick-card-meeting', 'quick-card-knowledge'].forEach(cardId => {
+        const quickCardMap = {
+            design: 'quick-card-design',
+            studio: 'quick-card-studio',
+            meeting: 'quick-card-meeting',
+            knowledge: 'quick-card-knowledge',
+            loan: 'quick-card-loan',
+            leave: 'quick-card-leave'
+        };
+        let visibleQuickCount = 0;
+        Object.entries(quickCardMap).forEach(([tabKey, cardId]) => {
             const cardEl = document.getElementById(cardId);
-            if (cardEl) cardEl.classList.toggle('hidden', isGuest || isAdminGudang);
+            const show = allowedTabs.has(tabKey);
+            if (cardEl) cardEl.classList.toggle('hidden', !show);
+            if (show) visibleQuickCount++;
         });
-        const loanCardEl = document.getElementById('quick-card-loan');
-        if (loanCardEl) loanCardEl.classList.toggle('hidden', isGuest);
-        const leaveCardEl = document.getElementById('quick-card-leave');
-        if (leaveCardEl) leaveCardEl.classList.toggle('hidden', isGuest);
         const loanBadgeEl = document.getElementById('quick-card-loan-badge');
         if (loanBadgeEl) loanBadgeEl.textContent = isAdminGudang ? 'Modul Khusus Gudang' : 'Sub Menu 05';
 
-        if (isAdminGudang) {
+        if (!isGuest && visibleQuickCount <= 2) {
             quickCards.className = 'grid grid-cols-1 sm:grid-cols-2 sm:max-w-2xl gap-4';
         } else if (!isGuest) {
             quickCards.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4';
@@ -1315,11 +1521,12 @@ function applyRolePermissions() {
             : 'Informasi resmi operasional, promo & kebijakan internal';
     }
 
-    // Jika Admin Gudang sedang berada di tab yang dibatasi, kembalikan ke Dashboard
-    if (isAdminGudang) {
-        const restrictedViews = ['view-design', 'view-studio', 'view-meeting', 'view-knowledge', 'view-helper', 'view-hrd', 'view-webmaster'];
-        const isOnRestricted = restrictedViews.some(vId => {
-            const el = document.getElementById(vId);
+    // Jika role terbatas (Admin Gudang / Staff Grup 1 / Guest) sedang berada di tab yang tidak diizinkan, kembalikan ke Dashboard
+    if (isGuest || isAdminGudang || isBasicStaff) {
+        const allViews = ['design', 'studio', 'meeting', 'knowledge', 'loan', 'leave', 'helper', 'hrd', 'webmaster'];
+        const isOnRestricted = allViews.some(tabKey => {
+            if (allowedTabs.has(tabKey)) return false;
+            const el = document.getElementById(`view-${tabKey}`);
             return el && !el.classList.contains('hidden');
         });
         if (isOnRestricted) switchTab('dashboard');
@@ -1407,12 +1614,16 @@ function triggerDesignerDeviceAlert(title, body, isUrgent = false) {
 
 // --- 7. NAVIGATION & MODAL HELPERS ---
 function switchTab(tabName) {
+    const allowedTabs = getRoleAllowedTabs(currentUser.role);
     if (currentUser.role === 'GUEST' && tabName !== 'dashboard') {
         showToast('Mode Guest hanya memiliki akses ke Papan Pengumuman & Info Lowongan Kerja.', 'info');
         tabName = 'dashboard';
-    }
-    if (currentUser.role === 'ADMIN_GUDANG' && tabName !== 'dashboard' && tabName !== 'loan' && tabName !== 'leave') {
+    } else if (currentUser.role === 'ADMIN_GUDANG' && !allowedTabs.has(tabName)) {
         showToast('Akses Admin Gudang mencakup Dashboard Utama (Pengumuman & Loker), Peminjaman Produk, dan Pengajuan Cuti.', 'info');
+        tabName = 'dashboard';
+    } else if (BASIC_STAFF_ROLES.has(currentUser.role) && !allowedTabs.has(tabName)) {
+        const label = ROLE_PERMISSIONS[currentUser.role]?.label || currentUser.role;
+        showToast(`Akses ${label} mencakup Dashboard Utama, Product Knowledge, dan Pengajuan Cuti.`, 'info');
         tabName = 'dashboard';
     }
     if (tabName === 'hrd' && !canAccessHrdDashboard()) {
@@ -1652,7 +1863,7 @@ function updateDashboardStats() {
 
     const urgentBanner = document.getElementById('dashboard-urgent-alert');
     document.getElementById('stat-design-urgent').textContent = urgentDesigns;
-    if (!isGuest && !isAdminGudang && urgentDesigns > 0) {
+    if (getRoleAllowedTabs(currentUser.role).has('design') && urgentDesigns > 0) {
         urgentBanner.classList.remove('hidden');
     } else {
         urgentBanner.classList.add('hidden');
@@ -6463,8 +6674,18 @@ function getAssignableRolesForCurrentActor() {
     const isWebmaster = currentUser && currentUser.role === 'WEBMASTER';
     const orderedKeys = [
         'ADMIN_MP',
+        'STAFF_ADMIN',
+        'TIM_KONTEN_HARVYMX',
+        'TIM_KONTEN_FREEDAY',
+        'TIM_KONTEN_TOKO',
         'DESIGNER',
         'ADMIN_GUDANG',
+        'STAFF_GUDANG',
+        'STAFF_PACKING_ONLINE',
+        'STAFF_REPACK',
+        'STAFF_RETUR',
+        'DRIVER',
+        'KEPALA_GUDANG',
         'KAPTEN_TIM',
         'KEPALA_MP',
         'KEPALA_DM',
@@ -6482,10 +6703,20 @@ function getAssignableRolesForCurrentActor() {
 
 function guessDefaultRoleFromDivision(division) {
     const d = String(division || '').toLowerCase();
-    if (d.includes('desain')) return 'DESIGNER';
+    if (d.includes('packing')) return 'STAFF_PACKING_ONLINE';
+    if (d.includes('repack')) return 'STAFF_REPACK';
+    if (d.includes('retur')) return 'STAFF_RETUR';
+    if (d.includes('driver')) return 'DRIVER';
+    if (d.includes('kepala gudang')) return 'KEPALA_GUDANG';
+    if (d.includes('staff gudang')) return 'STAFF_GUDANG';
     if (d.includes('gudang')) return 'ADMIN_GUDANG';
+    if (d.includes('harvymx')) return 'TIM_KONTEN_HARVYMX';
+    if (d.includes('freeday')) return 'TIM_KONTEN_FREEDAY';
+    if (d.includes('konten') && d.includes('toko')) return 'TIM_KONTEN_TOKO';
+    if (d.includes('staff admin')) return 'STAFF_ADMIN';
+    if (d.includes('desain')) return 'DESIGNER';
     if (d.includes('hrd')) return 'HRD';
-    if (d.includes('konten') || d.includes('studio')) return 'KEPALA_KONTEN';
+    if (d.includes('konten') || d.includes('studio')) return 'TIM_KONTEN_TOKO';
     if (d.includes('branding') || d.includes('marketing')) return 'KEPALA_BRANDING';
     return 'ADMIN_MP';
 }

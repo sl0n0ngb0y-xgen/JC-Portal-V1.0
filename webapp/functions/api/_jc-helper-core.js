@@ -16,17 +16,23 @@
 
 const LEADER_ROLES = new Set([
   'KAPTEN_TIM', 'KEPALA_MP', 'KEPALA_DM', 'KEPALA_BRANDING',
-  'KEPALA_DESAIN', 'KEPALA_KONTEN', 'WEBMASTER'
+  'KEPALA_DESAIN', 'KEPALA_KONTEN', 'KEPALA_GUDANG', 'WEBMASTER'
+]);
+
+const BASIC_STAFF_ROLES = new Set([
+  'STAFF_GUDANG', 'STAFF_PACKING_ONLINE', 'STAFF_REPACK', 'STAFF_RETUR', 'DRIVER'
 ]);
 
 const STUDIO_BOOK_ROLES = new Set([
   'WEBMASTER', 'WEB_ADMIN', 'KEPALA_BRANDING',
-  'KEPALA_DESAIN', 'KEPALA_KONTEN', 'KAPTEN_TIM', 'DESIGNER'
+  'KEPALA_DESAIN', 'KEPALA_KONTEN', 'KEPALA_GUDANG', 'KAPTEN_TIM', 'DESIGNER',
+  'STAFF_ADMIN', 'TIM_KONTEN_HARVYMX', 'TIM_KONTEN_FREEDAY', 'TIM_KONTEN_TOKO'
 ]);
 
 const MEETING_BOOK_ROLES = new Set([
   'WEBMASTER', 'WEB_ADMIN', 'KEPALA_MP', 'HRD', 'KEPALA_DM',
-  'KEPALA_BRANDING', 'KEPALA_DESAIN', 'KEPALA_KONTEN', 'KAPTEN_TIM'
+  'KEPALA_BRANDING', 'KEPALA_DESAIN', 'KEPALA_KONTEN', 'KEPALA_GUDANG', 'KAPTEN_TIM',
+  'STAFF_ADMIN', 'TIM_KONTEN_HARVYMX', 'TIM_KONTEN_FREEDAY', 'TIM_KONTEN_TOKO'
 ]);
 
 const HRD_ROLES = new Set(['HRD', 'WEBMASTER']);
@@ -348,6 +354,7 @@ async function executeQuickLoanApproval(env, sender, approvalIntent) {
 async function gatherContextForSender(env, sender) {
   const role = String(sender.role || 'GUEST').toUpperCase();
   const isAdminGudang = role === 'ADMIN_GUDANG';
+  const isBasicStaff = BASIC_STAFF_ROLES.has(role);
   const isLeader = LEADER_ROLES.has(role);
 
   const todayWib = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
@@ -363,14 +370,16 @@ async function gatherContextForSender(env, sender) {
     !isAdminGudang
       ? sbFetch(env, '/rest/v1/product_knowledge?order=updated_at.desc&limit=25&select=sku,name,brand,usp,specs,faq,reference_url')
       : Promise.resolve(null),
-    sbFetch(env, '/rest/v1/product_loans?order=borrow_time.desc&limit=20&select=id,product_name,borrower,division,purpose,leader_acc,leader_acc_by,status,warehouse_acc,borrow_time,returned_at'),
-    !isAdminGudang
+    !isBasicStaff
+      ? sbFetch(env, '/rest/v1/product_loans?order=borrow_time.desc&limit=20&select=id,product_name,borrower,division,purpose,leader_acc,leader_acc_by,status,warehouse_acc,borrow_time,returned_at')
+      : Promise.resolve(null),
+    (!isAdminGudang && !isBasicStaff)
       ? sbFetch(env, '/rest/v1/design_orders?status=neq.Selesai&status=neq.Cancel&order=is_urgent.desc,date_iso.desc&limit=25&select=id,date_display,product,stores,deadline,pic,status,is_urgent,creator_name')
       : Promise.resolve(null),
-    !isAdminGudang
+    (!isAdminGudang && !isBasicStaff)
       ? sbFetch(env, `/rest/v1/studio_bookings?date_iso=gte.${todayWib}&status=neq.Dibatalkan&order=date_iso.asc,start_time.asc&limit=10&select=id,date_iso,start_time,end_time,user_name,purpose,division,status`)
       : Promise.resolve(null),
-    !isAdminGudang
+    (!isAdminGudang && !isBasicStaff)
       ? sbFetch(env, `/rest/v1/meeting_bookings?date_iso=gte.${todayWib}&status=neq.Dibatalkan&order=date_iso.asc,start_time.asc&limit=10&select=id,date_iso,start_time,end_time,room,user_name,agenda,division,status`)
       : Promise.resolve(null),
     sbFetch(env, '/rest/v1/announcements?order=created_at.desc&limit=5&select=title,category,author,time_label,content'),
@@ -392,6 +401,7 @@ async function gatherContextForSender(env, sender) {
     todayWib,
     role,
     isAdminGudang,
+    isBasicStaff,
     isLeader,
     docs,
     products,
@@ -458,21 +468,23 @@ function buildToolsForRole(role) {
     });
   }
 
-  // Semua staf non-Guest boleh mengajukan peminjaman produk & cuti
-  tools.push({
-    type: 'function',
-    name: 'request_product_loan',
-    description: 'Mengajukan Peminjaman Produk gudang baru di JC PORTAL (status awal Booking & Menunggu ACC Pimpinan). Panggil HANYA jika karyawan jelas meminta meminjam barang/produk dan menyebut nama produknya.',
-    parameters: {
-      type: 'object',
-      properties: {
-        product_name: { type: 'string', description: 'Nama produk / SKU yang ingin dipinjam.' },
-        purpose: { type: 'string', description: 'Keperluan peminjaman (mis. Foto Katalog / Konten TikTok / Review).' },
-        division: { type: 'string', description: 'Divisi/tim peminjam (opsional).' }
-      },
-      required: ['product_name', 'purpose']
-    }
-  });
+  // Staf non-Guest & non-Grup-1 boleh mengajukan peminjaman produk
+  if (!BASIC_STAFF_ROLES.has(r)) {
+    tools.push({
+      type: 'function',
+      name: 'request_product_loan',
+      description: 'Mengajukan Peminjaman Produk gudang baru di JC PORTAL (status awal Booking & Menunggu ACC Pimpinan). Panggil HANYA jika karyawan jelas meminta meminjam barang/produk dan menyebut nama produknya.',
+      parameters: {
+        type: 'object',
+        properties: {
+          product_name: { type: 'string', description: 'Nama produk / SKU yang ingin dipinjam.' },
+          purpose: { type: 'string', description: 'Keperluan peminjaman (mis. Foto Katalog / Konten TikTok / Review).' },
+          division: { type: 'string', description: 'Divisi/tim peminjam (opsional).' }
+        },
+        required: ['product_name', 'purpose']
+      }
+    });
+  }
 
   tools.push({
     type: 'function',
@@ -651,6 +663,13 @@ async function executeHelperToolCall(env, sender, toolName, rawArgs, todayWib) {
 
   // 3. AJUKAN PEMINJAMAN PRODUK
   if (toolName === 'request_product_loan') {
+    if (BASIC_STAFF_ROLES.has(role)) {
+      return {
+        intent: 'tool_denied',
+        actionExecuted: false,
+        reply: `Maaf *${sender.name}*, peran Anda (*${role}*) tidak memiliki akses ke modul *Peminjaman Produk*.`
+      };
+    }
     const productName = String(args.product_name || '').trim();
     const purpose = String(args.purpose || '').trim();
     if (!productName || !purpose) {
@@ -1187,7 +1206,9 @@ export async function processJcHelperMessage(env, { phone, email, text, channel 
     `Kalender 7 hari ke depan (WAJIB gunakan tanggal tepat ini jika karyawan menyebut besok/lusa/nama hari): ${calendar7Days}.`,
     ctx.isAdminGudang
       ? 'PENTING RBAC: Pengirim adalah ADMIN_GUDANG. Hanya bahas Peminjaman Produk, Cuti pribadi, Pengumuman, Loker, dan SOP/FAQ terkait gudang. Jangan membocorkan data Job Tracker/Studio/Meeting.'
-      : 'Patuhi data konteks yang diberikan saja. Jangan mengarang SKU, angka, SOP, atau jadwal yang tidak ada di data.',
+      : (ctx.isBasicStaff
+          ? `PENTING RBAC: Pengirim memiliki role ${ctx.role} (akses terbatas). Hanya bahas Product Knowledge, Pengajuan Cuti pribadi, Pengumuman, Loker, dan SOP/FAQ. Jangan membocorkan data Job Tracker/Studio/Meeting/Peminjaman Produk.`
+          : 'Patuhi data konteks yang diberikan saja. Jangan mengarang SKU, angka, SOP, atau jadwal yang tidak ada di data.'),
     'ATURAN AKSI TULIS (TOOL CALLING): Jika karyawan meminta secara jelas untuk booking studio, booking ruang meeting, meminjam produk, atau mengajukan cuti DAN detail wajib sudah disebut, langsung panggil function tool yang sesuai. Jika informasi penting belum lengkap (misal belum sebut jam/keperluan/alasan), tanyakan singkat dan ramah dulu tanpa memanggil tool.',
     ctx.isLeader || HRD_ROLES.has(ctx.role)
       ? 'Jika ada Peminjaman Produk (PJM-...) atau Cuti (CTI-...) yang berstatus Menunggu ACC, ingatkan pengirim bahwa ia bisa langsung membalas "ACC <ID>" atau "CANCEL <ID>" di chat ini.'
