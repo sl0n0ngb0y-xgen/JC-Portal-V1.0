@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+    <meta name="googlebot" content="noindex, nofollow">
     <meta name="theme-color" content="#dc2626">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -133,13 +135,13 @@
                     </button>
                 </form>
 
-                <!-- Akses Guest & Pengajuan Karyawan Baru -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <!-- Akses Guest & Pengajuan Karyawan Baru (Tampil hanya saat Sakelar HRD ON) -->
+                <div id="login-secondary-actions" class="grid grid-cols-1 gap-2.5">
                     <button type="button" onclick="loginAsGuestDirect()" class="w-full py-2.5 px-3.5 rounded-xl border border-slate-300 bg-slate-100/80 hover:bg-slate-200/80 text-slate-700 text-xs font-bold transition-all flex items-center justify-center gap-2">
                         <i class="fa-solid fa-eye text-slate-500"></i>
                         <span>Masuk sebagai Guest</span>
                     </button>
-                    <button type="button" onclick="openOnboardingRequestModal()" class="w-full py-2.5 px-3.5 rounded-xl border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold transition-all flex items-center justify-center gap-2">
+                    <button type="button" id="btn-login-onboarding-request" onclick="openOnboardingRequestModal()" class="hidden w-full py-2.5 px-3.5 rounded-xl border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold transition-all flex items-center justify-center gap-2">
                         <i class="fa-solid fa-user-plus"></i>
                         <span>Karyawan Baru? Ajukan Akses</span>
                     </button>
@@ -2146,6 +2148,26 @@
                                     <i class="fa-solid fa-xmark"></i>
                                 </button>
                             </div>
+                        </div>
+
+                        <!-- Sakelar Anti-Abuse: Buka / Tutup Pendaftaran Mandiri di Layar Login -->
+                        <div class="no-print bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-start gap-3">
+                                <div id="hrd-onb-toggle-icon" class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                                    <i class="fa-solid fa-shield-halved text-base"></i>
+                                </div>
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <h2 class="text-sm font-extrabold text-slate-900">Pendaftaran Mandiri di Halaman Login</h2>
+                                        <span id="hrd-onb-toggle-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200">DITUTUP (OFF)</span>
+                                    </div>
+                                    <p id="hrd-onb-toggle-meta" class="text-xs text-slate-500 mt-0.5">Tombol "Ajukan Akses" disembunyikan dari layar login untuk mencegah spam. Aktifkan hanya saat ada karyawan baru masuk.</p>
+                                </div>
+                            </div>
+                            <button type="button" id="btn-hrd-toggle-onboarding" aria-pressed="false" onclick="handleToggleOnboardingSelfRequest()" class="jc-touch-btn inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm shrink-0 transition-colors">
+                                <i class="fa-solid fa-toggle-off"></i>
+                                <span>Buka Pendaftaran</span>
+                            </button>
                         </div>
 
                         <!-- Bagian A: Antrean Pengajuan Akses Mandiri (Jalur A — Menunggu ACC HRD) -->

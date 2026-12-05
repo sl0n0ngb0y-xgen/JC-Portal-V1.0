@@ -875,6 +875,13 @@ function syncFromGoogleSheets(isManual = false) {
         productLoans = Array.isArray(res.productLoans) ? res.productLoans : [];
         leaveRequests = Array.isArray(res.leaveRequests) ? res.leaveRequests : [];
         onboardingRequests = Array.isArray(res.onboardingRequests) ? res.onboardingRequests : [];
+        if (res.onboardingToggle) {
+            onboardingSelfRequestEnabled = Boolean(res.onboardingToggle.enabled);
+            onboardingToggleMeta = {
+                updatedBy: res.onboardingToggle.updatedBy || '',
+                updatedAt: res.onboardingToggle.updatedAt || ''
+            };
+        }
         helperDocs = Array.isArray(res.helperDocs) ? res.helperDocs : [];
 
         populateDesignYearFilter();
@@ -882,6 +889,7 @@ function syncFromGoogleSheets(isManual = false) {
         populateDesignerEvalFilters(true);
         populateWebmasterHistoryYears(true);
         isInitialDataLoaded = true;
+        applyOnboardingToggleUI();
         applyRolePermissions();
         renderAll();
         updateGasStatusBadge('live');
@@ -933,7 +941,19 @@ let products = [];
 let productLoans = [];
 let leaveRequests = [];
 let onboardingRequests = [];
+let onboardingSelfRequestEnabled = false;
+let onboardingToggleMeta = { updatedBy: '', updatedAt: '' };
 let lastHrdHandoverText = '';
+
+window.jcOnOnboardingToggleChange = function(info) {
+    if (!info) return;
+    onboardingSelfRequestEnabled = Boolean(info.enabled);
+    onboardingToggleMeta = {
+        updatedBy: info.updatedBy || '',
+        updatedAt: info.updatedAt || ''
+    };
+    applyOnboardingToggleUI();
+};
 let activeLeaveSubTab = 'list';
 let helperDocs = [];
 let activeHelperSubTab = 'chat';
@@ -951,6 +971,21 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('order-deadline').value = tomorrowStr;
     document.getElementById('studio-date').value = todayStr;
     document.getElementById('meeting-date').value = todayStr;
+
+    applyOnboardingToggleUI();
+    fetch('/api/onboarding', { method: 'GET' })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+            if (data && data.success) {
+                onboardingSelfRequestEnabled = Boolean(data.enabled);
+                onboardingToggleMeta = {
+                    updatedBy: data.updatedBy || '',
+                    updatedAt: data.updatedAt || ''
+                };
+                applyOnboardingToggleUI();
+            }
+        })
+        .catch(() => {});
 
     populateDesignYearFilter();
     populateLeaveYearFilter();
@@ -6760,7 +6795,96 @@ function populateHrdRoleSelect(selectId, selectedVal = 'ADMIN_MP') {
     el.value = valid;
 }
 
+function applyOnboardingToggleUI() {
+    const isOn = Boolean(onboardingSelfRequestEnabled);
+
+    // 1. Layar Login: tampilkan/sembunyikan tombol "Karyawan Baru? Ajukan Akses"
+    const loginBtn = document.getElementById('btn-login-onboarding-request');
+    const loginWrap = document.getElementById('login-secondary-actions');
+    if (loginBtn) loginBtn.classList.toggle('hidden', !isOn);
+    if (loginWrap) {
+        loginWrap.className = isOn ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : 'grid grid-cols-1 gap-2.5';
+    }
+    if (!isOn) {
+        const modal = document.getElementById('modal-onboarding-request');
+        if (modal && !modal.classList.contains('hidden')) {
+            toggleModal('modal-onboarding-request');
+        }
+    }
+
+    // 2. Dashboard HRD: update kartu sakelar ON/OFF
+    const badge = document.getElementById('hrd-onb-toggle-badge');
+    const iconBox = document.getElementById('hrd-onb-toggle-icon');
+    const metaEl = document.getElementById('hrd-onb-toggle-meta');
+    const toggleBtn = document.getElementById('btn-hrd-toggle-onboarding');
+    const lastBy = onboardingToggleMeta?.updatedBy ? ` • Terakhir diubah: ${onboardingToggleMeta.updatedBy}` : '';
+
+    if (badge) {
+        badge.textContent = isOn ? 'DIBUKA (ON)' : 'DITUTUP (OFF)';
+        badge.className = isOn
+            ? 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200'
+            : 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200';
+    }
+    if (iconBox) {
+        iconBox.className = isOn
+            ? 'w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0'
+            : 'w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0';
+    }
+    if (metaEl) {
+        metaEl.textContent = isOn
+            ? `Tombol "Ajukan Akses" aktif di layar login untuk karyawan baru.${lastBy}`
+            : `Tombol "Ajukan Akses" disembunyikan dari layar login untuk mencegah spam. Aktifkan hanya saat ada karyawan baru masuk.${lastBy}`;
+    }
+    if (toggleBtn) {
+        toggleBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        toggleBtn.disabled = false;
+        toggleBtn.className = isOn
+            ? 'jc-touch-btn inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm shrink-0 transition-colors'
+            : 'jc-touch-btn inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm shrink-0 transition-colors';
+        toggleBtn.innerHTML = isOn
+            ? '<i class="fa-solid fa-toggle-on"></i><span>Tutup Pendaftaran</span>'
+            : '<i class="fa-solid fa-toggle-off"></i><span>Buka Pendaftaran</span>';
+    }
+}
+
+function handleToggleOnboardingSelfRequest() {
+    if (!canAccessHrdDashboard()) return;
+    const nextState = !onboardingSelfRequestEnabled;
+    const toggleBtn = document.getElementById('btn-hrd-toggle-onboarding');
+    if (toggleBtn) {
+        toggleBtn.disabled = true;
+        toggleBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Menyimpan...</span>';
+    }
+
+    runGas('setOnboardingToggleStatus', [nextState], res => {
+        if (!res || !res.success) {
+            applyOnboardingToggleUI();
+            showToast((res && res.message) || 'Gagal mengubah status pendaftaran mandiri.', 'error');
+            return;
+        }
+        onboardingSelfRequestEnabled = Boolean(res.enabled);
+        onboardingToggleMeta = {
+            updatedBy: res.updatedBy || currentUser.name,
+            updatedAt: res.updatedAt || getNowTimestampISO()
+        };
+        applyOnboardingToggleUI();
+        showToast(
+            onboardingSelfRequestEnabled
+                ? 'Pendaftaran Mandiri DIBUKA — tombol "Ajukan Akses" kini tampil di halaman login.'
+                : 'Pendaftaran Mandiri DITUTUP — tombol "Ajukan Akses" disembunyikan dari halaman login.',
+            onboardingSelfRequestEnabled ? 'success' : 'info'
+        );
+    }, () => {
+        applyOnboardingToggleUI();
+        showToast('Gagal menghubungi server pengaturan onboarding.', 'error');
+    });
+}
+
 function openOnboardingRequestModal() {
+    if (!onboardingSelfRequestEnabled) {
+        showToast('Pendaftaran akses mandiri sedang ditutup oleh HRD. Hubungi HRD secara langsung.', 'info');
+        return;
+    }
     const form = document.getElementById('form-onboarding-request');
     if (form) form.reset();
     const fb = document.getElementById('onb-feedback-box');
@@ -6925,6 +7049,7 @@ function getHrdFilteredStaffList(searchQ = '') {
 
 function renderHrdOnboardingView() {
     if (!canAccessHrdDashboard()) return;
+    applyOnboardingToggleUI();
     const searchQ = (document.getElementById('hrd-filter-search')?.value || '').trim().toLowerCase();
     const isWebmaster = currentUser.role === 'WEBMASTER';
     const meEmail = (currentUser.email || '').toLowerCase();

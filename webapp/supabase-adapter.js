@@ -325,7 +325,18 @@
       });
     });
 
-    ch.subscribe(status => {
+      ch.on('postgres_changes', { event: '*', schema: 'public', table: 'portal_settings' }, payload => {
+        const row = payload.new;
+        if (row && row.key === 'onboarding_self_request' && typeof window.jcOnOnboardingToggleChange === 'function') {
+          window.jcOnOnboardingToggleChange({
+            enabled: Boolean(row.value_json?.enabled === true),
+            updatedBy: String(row.updated_by || ''),
+            updatedAt: toJakartaIsoLocal(row.updated_at)
+          });
+        }
+      });
+
+      ch.subscribe(status => {
       if (typeof window.jcOnRealtimeStatus === 'function') {
         window.jcOnRealtimeStatus(status);
       }
@@ -518,7 +529,8 @@
         studioBookings,
         meetingBookings,
         products,
-        helperDocs
+        helperDocs,
+        onboardingToggleRow
       ] = await Promise.all([
         safeSelect('announcements', 'created_at', mapAnnouncementFromDb),
         safeSelect('job_vacancies', 'created_at', mapJobFromDb),
@@ -530,7 +542,8 @@
         (isLoggedIn && !isAdminGudang) ? safeSelect('studio_bookings', 'date_iso', mapStudioFromDb) : Promise.resolve([]),
         (isLoggedIn && !isAdminGudang) ? safeSelect('meeting_bookings', 'date_iso', mapMeetingFromDb) : Promise.resolve([]),
         (isLoggedIn && !isAdminGudang) ? safeSelect('product_knowledge', 'created_at', mapProductFromDb) : Promise.resolve([]),
-        isLoggedIn ? safeSelect('jc_helper_docs', 'updated_at', mapHelperDocFromDb) : Promise.resolve([])
+        isLoggedIn ? safeSelect('jc_helper_docs', 'updated_at', mapHelperDocFromDb) : Promise.resolve([]),
+        sb.from('portal_settings').select('value_json,updated_by,updated_at').eq('key', 'onboarding_self_request').maybeSingle().then(r => r.data || null).catch(() => null)
       ]);
 
       startRealtimeSubscriptions();
@@ -549,6 +562,11 @@
         productLoans,
         leaveRequests,
         onboardingRequests,
+        onboardingToggle: {
+          enabled: Boolean(onboardingToggleRow?.value_json?.enabled === true),
+          updatedBy: String(onboardingToggleRow?.updated_by || ''),
+          updatedAt: toJakartaIsoLocal(onboardingToggleRow?.updated_at)
+        },
         helperDocs
       };
     },
@@ -934,6 +952,19 @@
 
     async deleteUserInSheet(targetEmail) {
       return callAdminUsersApi('delete', { email: targetEmail });
+    },
+
+    async setOnboardingToggleStatus(enabled) {
+      try {
+        const { ok, status, json } = await fetchWithFreshAuth('/api/onboarding', {
+          action: 'set_toggle',
+          enabled: Boolean(enabled)
+        });
+        if (!ok) return { success: false, message: json.message || `Error HTTP ${status}` };
+        return json;
+      } catch (err) {
+        return { success: false, message: err.message || 'Gagal memperbarui status pendaftaran mandiri.' };
+      }
     },
 
     async submitOnboardingRequest(payload) {

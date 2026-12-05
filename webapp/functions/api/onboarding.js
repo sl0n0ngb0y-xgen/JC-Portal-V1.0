@@ -77,6 +77,41 @@ async function verifyHrdOrWebmaster(supabaseUrl, secretKey, authHeader) {
   return { ...me, role: roleUpper };
 }
 
+async function readOnboardingToggle(supabaseUrl, adminHeaders) {
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/portal_settings?key=eq.onboarding_self_request&select=value_json,updated_by,updated_at&limit=1`,
+      { headers: adminHeaders }
+    );
+    if (!res.ok) return { enabled: false, updatedBy: '', updatedAt: '' };
+    const rows = await res.json();
+    const row = Array.isArray(rows) ? rows[0] : null;
+    return {
+      enabled: Boolean(row?.value_json?.enabled === true),
+      updatedBy: String(row?.updated_by || ''),
+      updatedAt: String(row?.updated_at || '')
+    };
+  } catch {
+    return { enabled: false, updatedBy: '', updatedAt: '' };
+  }
+}
+
+export async function onRequestGet(context) {
+  const { env } = context;
+  const supabaseUrl = String(env.SUPABASE_URL || '').replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
+  const secretKey = String(env.SUPABASE_SECRET_KEY || '').trim();
+  if (!supabaseUrl || !secretKey) {
+    return jsonRes({ success: true, enabled: false, updatedBy: '', updatedAt: '' });
+  }
+  const adminHeaders = {
+    apikey: secretKey,
+    Authorization: `Bearer ${secretKey}`,
+    'Content-Type': 'application/json'
+  };
+  const status = await readOnboardingToggle(supabaseUrl, adminHeaders);
+  return jsonRes({ success: true, ...status });
+}
+
 export async function onRequestPost(context) {
   const { request, env } = context;
   const supabaseUrl = String(env.SUPABASE_URL || '').replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
@@ -102,6 +137,14 @@ export async function onRequestPost(context) {
 
   // 1. PUBLIC SUBMIT (Karyawan Baru Ajukan Akses dari Halaman Login)
   if (action === 'submit') {
+    const toggleStatus = await readOnboardingToggle(supabaseUrl, adminHeaders);
+    if (!toggleStatus.enabled) {
+      return jsonRes({
+        success: false,
+        message: 'Pendaftaran akses mandiri sedang ditutup oleh HRD. Silakan hubungi HRD secara langsung.'
+      }, 403);
+    }
+
     const p = body.payload || body;
     // Honeypot anti-bot
     if (String(p.website || '').trim()) {
@@ -186,12 +229,36 @@ export async function onRequestPost(context) {
     });
   }
 
-  // 2. PROTECTED ACTIONS (APPROVE / REJECT — KHUSUS HRD & WEBMASTER)
+  // 2. PROTECTED ACTIONS (SET_TOGGLE / APPROVE / REJECT — KHUSUS HRD & WEBMASTER)
   const actor = await verifyHrdOrWebmaster(supabaseUrl, secretKey, request.headers.get('Authorization'));
   if (!actor) {
     return jsonRes({ success: false, message: 'Akses ditolak: Khusus HRD atau Webmaster.' }, 403);
   }
   const isActorWebmaster = actor.role === 'WEBMASTER';
+
+  if (action === 'set_toggle') {
+    const enabled = Boolean(body.enabled);
+    const nowIso = new Date().toISOString();
+    const upsertRes = await fetch(`${supabaseUrl}/rest/v1/portal_settings?on_conflict=key`, {
+      method: 'POST',
+      headers: { ...adminHeaders, Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({
+        key: 'onboarding_self_request',
+        value_json: { enabled },
+        updated_by: actor.name,
+        updated_at: nowIso
+      })
+    });
+    if (!upsertRes.ok) {
+      return jsonRes({ success: false, message: 'Gagal menyimpan status pendaftaran mandiri: ' + (await upsertRes.text()) }, 500);
+    }
+    return jsonRes({
+      success: true,
+      enabled,
+      updatedBy: actor.name,
+      updatedAt: nowIso
+    });
+  }
 
   const requestId = String(body.requestId || body.request_id || '').trim();
   if (!requestId) {

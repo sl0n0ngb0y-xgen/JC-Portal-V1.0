@@ -1,0 +1,3 @@
+# JC PORTAL — Internal Company Workspace (Block Search Engine Indexing)
+User-agent: *
+Disallow: /
