@@ -76,7 +76,7 @@ function computeHrdAnnualStaffStats(yearVal) {
         leaveRequests.forEach(lr => {
             if ((lr.creatorEmail || '').toLowerCase() !== emailLower) return;
             if (lr.hrdAcc !== 'Ya') return;
-            const days = enumerateIsoDates(lr.startDate, lr.endDate);
+            const days = expandDateRangeISO(lr.startDate, lr.endDate);
             days.forEach(iso => {
                 if (Number(iso.slice(0, 4)) === yr) {
                     const mIdx = Number(iso.slice(5, 7)) - 1;
@@ -196,7 +196,7 @@ function getHrdOngoingLeaves(yearVal, monthStr, searchQ = '') {
     const prefix = `${yearVal}-${monthStr}`;
     const q = String(searchQ || '').trim().toLowerCase();
     return leaveRequests.filter(lr => {
-        const days = enumerateIsoDates(lr.startDate, lr.endDate);
+        const days = expandDateRangeISO(lr.startDate, lr.endDate);
         const touchesMonth = days.some(d => d.startsWith(prefix)) || String(lr.startDate || '').startsWith(prefix);
         if (!touchesMonth) return false;
         if (q) {
