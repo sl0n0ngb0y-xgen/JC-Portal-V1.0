@@ -67,7 +67,25 @@
       name: String(r.name || '').trim(),
       role: roleUpper,
       wa: String(r.wa || '').trim(),
+      joinDate: r.join_date ? toJakartaDateISO(r.join_date) : '',
       isDefaultPassword: roleUpper !== 'GUEST' && Boolean(r.is_default_password)
+    };
+  }
+
+  function mapOnboardingFromDb(r) {
+    return {
+      id: String(r.id || '').trim(),
+      fullName: String(r.full_name || '').trim(),
+      email: String(r.email || '').trim().toLowerCase(),
+      wa: String(r.wa || '').trim(),
+      division: String(r.division || '').trim(),
+      joinDate: r.join_date ? toJakartaDateISO(r.join_date) : '',
+      notes: String(r.notes || '').trim(),
+      status: String(r.status || 'PENDING').toUpperCase(),
+      assignedRole: String(r.assigned_role || '').toUpperCase(),
+      reviewedBy: String(r.reviewed_by || '').trim(),
+      reviewedAt: toJakartaIsoLocal(r.reviewed_at),
+      createdAt: toJakartaIsoLocal(r.created_at)
     };
   }
 
@@ -288,6 +306,7 @@
       product_knowledge: { mapper: mapProductFromDb, key: 'id', target: 'products' },
       product_loans: { mapper: mapLoanFromDb, key: 'id', target: 'productLoans' },
       leave_requests: { mapper: mapLeaveFromDb, key: 'id', target: 'leaveRequests' },
+      onboarding_requests: { mapper: mapOnboardingFromDb, key: 'id', target: 'onboardingRequests' },
       jc_helper_docs: { mapper: mapHelperDocFromDb, key: 'id', target: 'helperDocs' }
     };
 
@@ -486,6 +505,7 @@
       const profile = await getActiveUserProfile();
       const isLoggedIn = Boolean(profile && profile.role !== 'GUEST');
       const isAdminGudang = profile?.role === 'ADMIN_GUDANG';
+      const isHrdOrWm = Boolean(profile && ['HRD', 'WEBMASTER'].includes(profile.role));
 
       const [
         announcements,
@@ -493,6 +513,7 @@
         registeredUsers,
         productLoans,
         leaveRequests,
+        onboardingRequests,
         designOrders,
         studioBookings,
         meetingBookings,
@@ -504,6 +525,7 @@
         isLoggedIn ? safeSelect('users_role', 'name', mapUserFromDb) : Promise.resolve([]),
         isLoggedIn ? safeSelect('product_loans', 'borrow_time', mapLoanFromDb) : Promise.resolve([]),
         isLoggedIn ? safeSelect('leave_requests', 'start_date', mapLeaveFromDb) : Promise.resolve([]),
+        isHrdOrWm ? safeSelect('onboarding_requests', 'created_at', mapOnboardingFromDb) : Promise.resolve([]),
         (isLoggedIn && !isAdminGudang) ? fetchAllDesignOrders() : Promise.resolve([]),
         (isLoggedIn && !isAdminGudang) ? safeSelect('studio_bookings', 'date_iso', mapStudioFromDb) : Promise.resolve([]),
         (isLoggedIn && !isAdminGudang) ? safeSelect('meeting_bookings', 'date_iso', mapMeetingFromDb) : Promise.resolve([]),
@@ -526,6 +548,7 @@
         products,
         productLoans,
         leaveRequests,
+        onboardingRequests,
         helperDocs
       };
     },
@@ -898,14 +921,7 @@
     },
 
     async updateUserProfileInSheet(targetEmail, profileUpdates) {
-      const emailLower = String(targetEmail || '').toLowerCase();
-      const upd = {};
-      if (profileUpdates?.name !== undefined) upd.name = String(profileUpdates.name).trim();
-      if (profileUpdates?.wa !== undefined) upd.wa = String(profileUpdates.wa).replace(/[^\d]/g, '');
-      if (profileUpdates?.role !== undefined) upd.role = String(profileUpdates.role).toUpperCase();
-      const { error } = await sb.from('users_role').update(upd).eq('email', emailLower);
-      if (error) return { success: false, message: error.message };
-      return { success: true };
+      return callAdminUsersApi('update', { email: targetEmail, updates: profileUpdates || {} });
     },
 
     async addUserByWebmaster(userObj) {
@@ -918,6 +934,50 @@
 
     async deleteUserInSheet(targetEmail) {
       return callAdminUsersApi('delete', { email: targetEmail });
+    },
+
+    async submitOnboardingRequest(payload) {
+      try {
+        const res = await fetch('/api/onboarding', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'submit', payload })
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) return { success: false, message: json.message || `Error HTTP ${res.status}` };
+        return json;
+      } catch (err) {
+        return { success: false, message: err.message || 'Gagal menghubungi server onboarding.' };
+      }
+    },
+
+    async approveOnboardingRequest(requestId, role, extra = {}) {
+      try {
+        const { ok, status, json } = await fetchWithFreshAuth('/api/onboarding', {
+          action: 'approve',
+          requestId,
+          role,
+          ...extra
+        });
+        if (!ok) return { success: false, message: json.message || `Error HTTP ${status}` };
+        return json;
+      } catch (err) {
+        return { success: false, message: err.message || 'Gagal menyetujui pengajuan.' };
+      }
+    },
+
+    async rejectOnboardingRequest(requestId, notes = '') {
+      try {
+        const { ok, status, json } = await fetchWithFreshAuth('/api/onboarding', {
+          action: 'reject',
+          requestId,
+          notes
+        });
+        if (!ok) return { success: false, message: json.message || `Error HTTP ${status}` };
+        return json;
+      } catch (err) {
+        return { success: false, message: err.message || 'Gagal menolak pengajuan.' };
+      }
     },
 
     async saveHelperDocToDb(docObj) {

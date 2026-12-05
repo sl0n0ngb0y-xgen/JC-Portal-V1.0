@@ -535,6 +535,7 @@ window.jcApplyRealtimeChange = function(targetName, eventType, keyField, mappedN
         products: () => products,
         productLoans: () => productLoans,
         leaveRequests: () => leaveRequests,
+        onboardingRequests: () => onboardingRequests,
         helperDocs: () => helperDocs
     };
     const arr = targetMap[targetName] ? targetMap[targetName]() : null;
@@ -581,6 +582,8 @@ window.jcApplyRealtimeChange = function(targetName, eventType, keyField, mappedN
                     showToast(`Cuti Anda (${mappedNew.id}) diproses Pimpinan: ${mappedNew.leaderAcc}`, mappedNew.leaderAcc === 'Ya' ? 'success' : 'error');
                 }
             }
+        } else if (targetName === 'onboardingRequests' && eventType === 'INSERT' && mappedNew.status === 'PENDING' && canAccessHrdDashboard()) {
+            showToast(`Pengajuan akses karyawan baru masuk: ${mappedNew.fullName} (${mappedNew.division})`, 'info');
         } else if (targetName === 'designOrders' && eventType === 'INSERT' && mappedNew.isUrgent && currentUser.role === 'DESIGNER') {
             showToast(`Order URGENT baru masuk: ${mappedNew.produk}`, 'error');
             if (deviceNotifEnabled) {
@@ -620,8 +623,18 @@ window.jcOnRealtimeRefresh = function() {
     if (changed.includes('meetingBookings') && activePortalTab === 'meeting') renderMeetingTable();
     if (changed.includes('products') && activePortalTab === 'knowledge') renderProductGrid();
     if (changed.includes('helperDocs')) renderHelperDocs();
+    if (changed.includes('onboardingRequests')) {
+        if (canAccessHrdDashboard()) {
+            renderHrdOnboardingView();
+            updateHrdAlertsAndBadges();
+        }
+    }
     if (changed.includes('registeredUsers')) {
         if (activePortalTab === 'webmaster') renderWebmasterUsers();
+        if (canAccessHrdDashboard()) {
+            if (activePortalTab === 'hrd') renderHrdDashboard(false);
+            else updateHrdAlertsAndBadges();
+        }
         populateHelperSimUsers();
     }
     if (activePortalTab === 'webmaster') {
@@ -672,6 +685,7 @@ function syncFromGoogleSheets(isManual = false) {
         products = Array.isArray(res.products) ? res.products : [];
         productLoans = Array.isArray(res.productLoans) ? res.productLoans : [];
         leaveRequests = Array.isArray(res.leaveRequests) ? res.leaveRequests : [];
+        onboardingRequests = Array.isArray(res.onboardingRequests) ? res.onboardingRequests : [];
         helperDocs = Array.isArray(res.helperDocs) ? res.helperDocs : [];
 
         populateDesignYearFilter();
@@ -729,6 +743,8 @@ let designOrders = [];
 let products = [];
 let productLoans = [];
 let leaveRequests = [];
+let onboardingRequests = [];
+let lastHrdHandoverText = '';
 let activeLeaveSubTab = 'list';
 let helperDocs = [];
 let activeHelperSubTab = 'chat';
@@ -5743,10 +5759,12 @@ function updateHrdAlertsAndBadges() {
     const dashBanner = document.getElementById('dashboard-hrd-low-quota-alert');
     const dashText = document.getElementById('dash-hrd-low-quota-text');
     const navBadge = document.getElementById('badge-hrd-alert');
+    const onbTabBadge = document.getElementById('hrd-tab-onboarding-badge');
 
     if (!canHrd) {
         if (dashBanner) dashBanner.classList.add('hidden');
         if (navBadge) navBadge.classList.add('hidden');
+        if (onbTabBadge) onbTabBadge.classList.add('hidden');
         return;
     }
 
@@ -5758,8 +5776,14 @@ function updateHrdAlertsAndBadges() {
         lr.leaderAcc !== 'Cancel' &&
         lr.hrdAcc === 'Menunggu'
     ).length;
+    const pendingOnboarding = onboardingRequests.filter(r => r.status === 'PENDING').length;
 
-    const totalAlertCount = lowStaff.length + pendingHrd;
+    if (onbTabBadge) {
+        onbTabBadge.textContent = pendingOnboarding;
+        onbTabBadge.classList.toggle('hidden', pendingOnboarding === 0);
+    }
+
+    const totalAlertCount = lowStaff.length + pendingHrd + pendingOnboarding;
     if (navBadge) {
         navBadge.textContent = totalAlertCount;
         navBadge.classList.toggle('hidden', totalAlertCount === 0);
@@ -5790,7 +5814,7 @@ function openHrdLowQuotaView() {
 
 function switchHrdSubTab(subTab) {
     if (!canAccessHrdDashboard()) return;
-    const validTabs = ['ongoing', 'history', 'recap'];
+    const validTabs = ['ongoing', 'history', 'recap', 'onboarding'];
     activeHrdSubTab = validTabs.includes(subTab) ? subTab : 'ongoing';
 
     validTabs.forEach(t => {
@@ -5799,7 +5823,8 @@ function switchHrdSubTab(subTab) {
         const isActive = t === activeHrdSubTab;
         if (panel) panel.classList.toggle('hidden', !isActive);
         if (btn) {
-            btn.className = `flex-1 min-w-[155px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all ${
+            const minW = t === 'onboarding' ? 'min-w-[155px]' : 'min-w-[140px]';
+            btn.className = `flex-1 ${minW} flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm transition-all ${
                 isActive ? 'font-extrabold bg-slate-900 text-white shadow-sm' : 'font-bold text-slate-600 hover:bg-white/70'
             }`;
         }
@@ -5807,6 +5832,7 @@ function switchHrdSubTab(subTab) {
 
     if (activeHrdSubTab === 'ongoing') renderHrdOngoingTable();
     else if (activeHrdSubTab === 'history') renderHrdHistoryTable();
+    else if (activeHrdSubTab === 'onboarding') renderHrdOnboardingView();
     else renderHrdAnnualRecap();
 }
 
@@ -5924,10 +5950,11 @@ function renderHrdDashboard(showToastOnLow = false) {
     if (elTotalDays) elTotalDays.textContent = `${approvedYearDays} Hari`;
     if (elTotalSub) elTotalSub.textContent = `${approvedYearLeaves.length} pengajuan ACC HRD (${yearVal})`;
 
-    // 3. Render seluruh 3 tabel
+    // 3. Render seluruh 4 sub-panel HRD
     renderHrdOngoingTable();
     renderHrdHistoryTable();
     renderHrdAnnualRecap();
+    renderHrdOnboardingView();
     updateHrdAlertsAndBadges();
 }
 
@@ -6308,6 +6335,24 @@ function getHrdActiveExportDataset() {
         };
     }
 
+    if (activeHrdSubTab === 'onboarding') {
+        const staffList = getHrdFilteredStaffList(searchQ);
+        return {
+            sheetTitle: `Daftar Karyawan Aktif JC PORTAL`,
+            fileBase: `JC_HRD_Daftar_Karyawan_${todayStr}`,
+            periodLabel: `Per Tanggal ${formatDateID(todayStr)}`,
+            headers: ['Nama Lengkap', 'Email Akun', 'No. WhatsApp', 'Role Akses', 'Tanggal Mulai Kerja', 'Status Password'],
+            rows: staffList.map(u => [
+                u.name,
+                u.email,
+                u.wa || '-',
+                ROLE_PERMISSIONS[u.role]?.label || u.role,
+                u.joinDate ? formatDateID(u.joinDate) : '-',
+                u.isDefaultPassword ? 'Default (12345678)' : 'Sudah Diganti'
+            ])
+        };
+    }
+
     const recapList = getHrdFilteredRecapRows(yearVal);
     return {
         sheetTitle: `Rekap Cuti Tahunan Karyawan ${yearVal}`,
@@ -6409,4 +6454,688 @@ function printHrdReport() {
     window.addEventListener('afterprint', cleanup);
     window.print();
     setTimeout(cleanup, 1200);
+}
+
+// =========================================================================
+// DUAL-PATH EMPLOYEE ONBOARDING & OFFBOARDING (JALUR A & JALUR B — HRD)
+// =========================================================================
+function getAssignableRolesForCurrentActor() {
+    const isWebmaster = currentUser && currentUser.role === 'WEBMASTER';
+    const orderedKeys = [
+        'ADMIN_MP',
+        'DESIGNER',
+        'ADMIN_GUDANG',
+        'KAPTEN_TIM',
+        'KEPALA_MP',
+        'KEPALA_DM',
+        'KEPALA_BRANDING',
+        'KEPALA_DESAIN',
+        'KEPALA_KONTEN',
+        'HRD',
+        'WEB_ADMIN',
+        'WEBMASTER'
+    ];
+    return orderedKeys
+        .filter(k => ROLE_PERMISSIONS[k] && (isWebmaster || k !== 'WEBMASTER'))
+        .map(k => ({ key: k, label: ROLE_PERMISSIONS[k].label }));
+}
+
+function guessDefaultRoleFromDivision(division) {
+    const d = String(division || '').toLowerCase();
+    if (d.includes('desain')) return 'DESIGNER';
+    if (d.includes('gudang')) return 'ADMIN_GUDANG';
+    if (d.includes('hrd')) return 'HRD';
+    if (d.includes('konten') || d.includes('studio')) return 'KEPALA_KONTEN';
+    if (d.includes('branding') || d.includes('marketing')) return 'KEPALA_BRANDING';
+    return 'ADMIN_MP';
+}
+
+function populateHrdRoleSelect(selectId, selectedVal = 'ADMIN_MP') {
+    const el = document.getElementById(selectId);
+    if (!el) return;
+    const roles = getAssignableRolesForCurrentActor();
+    el.innerHTML = roles
+        .map(r => `<option value="${escHtml(r.key)}">${escHtml(r.label)}</option>`)
+        .join('');
+    const valid = roles.some(r => r.key === selectedVal) ? selectedVal : (roles[0]?.key || 'ADMIN_MP');
+    el.value = valid;
+}
+
+function openOnboardingRequestModal() {
+    const form = document.getElementById('form-onboarding-request');
+    if (form) form.reset();
+    const joinEl = document.getElementById('onb-join-date');
+    if (joinEl) joinEl.value = todayStr;
+    const fb = document.getElementById('onb-feedback-box');
+    if (fb) {
+        fb.className = 'hidden p-3 rounded-xl text-xs font-semibold';
+        fb.textContent = '';
+    }
+    const btn = document.getElementById('btn-onb-submit');
+    if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i><span>Kirim Pengajuan ke HRD</span>';
+    }
+    const modal = document.getElementById('modal-onboarding-request');
+    if (modal && modal.classList.contains('hidden')) {
+        toggleModal('modal-onboarding-request');
+    }
+}
+
+function handleSubmitOnboardingRequest(e) {
+    if (e) e.preventDefault();
+    const payload = {
+        website: (document.getElementById('onb-website')?.value || '').trim(),
+        fullName: (document.getElementById('onb-name')?.value || '').trim(),
+        email: (document.getElementById('onb-email')?.value || '').trim().toLowerCase(),
+        wa: (document.getElementById('onb-wa')?.value || '').trim(),
+        division: (document.getElementById('onb-division')?.value || '').trim(),
+        joinDate: (document.getElementById('onb-join-date')?.value || '').trim(),
+        notes: (document.getElementById('onb-notes')?.value || '').trim()
+    };
+
+    const fb = document.getElementById('onb-feedback-box');
+    const btn = document.getElementById('btn-onb-submit');
+    const showFb = (msg, isOk) => {
+        if (!fb) return;
+        fb.className = `p-3 rounded-xl text-xs font-semibold border ${
+            isOk
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : 'bg-rose-50 text-rose-800 border-rose-200'
+        }`;
+        fb.textContent = msg;
+    };
+
+    if (!payload.fullName || !payload.email || !payload.wa || !payload.division) {
+        showFb('Nama lengkap, Email, No. WhatsApp, dan Divisi wajib diisi.', false);
+        return;
+    }
+
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Mengirim...</span>';
+    }
+
+    const doneCb = (res) => {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i><span>Kirim Pengajuan ke HRD</span>';
+        }
+        if (res && res.success) {
+            showFb(res.message || 'Pengajuan akses berhasil dikirim! Silakan tunggu konfirmasi HRD via WhatsApp.', true);
+            const form = document.getElementById('form-onboarding-request');
+            if (form) form.reset();
+            const joinEl = document.getElementById('onb-join-date');
+            if (joinEl) joinEl.value = todayStr;
+        } else {
+            showFb((res && res.message) || 'Gagal mengirim pengajuan akses.', false);
+        }
+    };
+
+    if (IS_GAS_ENV) {
+        runGas('submitOnboardingRequest', [payload], doneCb, () => {
+            doneCb({ success: false, message: 'Gagal menghubungi server onboarding.' });
+        });
+    } else {
+        fetch('/api/onboarding', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'submit', payload })
+        })
+            .then(r => r.json())
+            .then(doneCb)
+            .catch(() => doneCb({ success: false, message: 'Gagal menghubungi server onboarding.' }));
+    }
+}
+
+function buildOnboardingWaMessage(userObj) {
+    const origin = (typeof window !== 'undefined' && window.location && window.location.origin && !window.location.origin.includes('localhost'))
+        ? window.location.origin
+        : 'https://jc-portal-v1-0.pages.dev';
+    const roleLabel = ROLE_PERMISSIONS[userObj.role]?.label || userObj.role || 'Karyawan';
+    return [
+        `Halo *${userObj.name}* 👋`,
+        `Selamat bergabung di *Jogja Holyc Motorindo*!`,
+        ``,
+        `Akun *JC PORTAL V.2.0* Anda sudah aktif:`,
+        `• Link Portal: ${origin}`,
+        `• Email Login: ${userObj.email}`,
+        `• Password Awal: ${DEFAULT_USER_PASSWORD}`,
+        `• Role Akses: ${roleLabel}`,
+        ``,
+        `Langkah pertama setelah login:`,
+        `1. Segera ganti password awal (wajib 8 karakter kombinasi huruf & angka).`,
+        `2. Gunakan menu *JC Helper AI* untuk baca SOP kantor & cek sisa cuti.`,
+        ``,
+        `Jika ada kendala login, silakan balas pesan ini ke HRD. Terima kasih!`
+    ].join('\n');
+}
+
+function showHrdHandoverBar(userObj) {
+    if (!userObj) return;
+    lastHrdHandoverText = buildOnboardingWaMessage(userObj);
+    const bar = document.getElementById('hrd-wa-handover-bar');
+    const summaryEl = document.getElementById('hrd-wa-handover-summary');
+    const linkEl = document.getElementById('hrd-wa-handover-link');
+    const roleLabel = ROLE_PERMISSIONS[userObj.role]?.label || userObj.role || '-';
+
+    if (summaryEl) {
+        summaryEl.textContent = `${userObj.name} (${userObj.email}) • Role: ${roleLabel} • Password awal: ${DEFAULT_USER_PASSWORD}`;
+    }
+    if (linkEl) {
+        const cleanWa = String(userObj.wa || '').replace(/[^\d]/g, '');
+        linkEl.href = cleanWa
+            ? buildWaUrl(cleanWa, lastHrdHandoverText)
+            : `https://wa.me/?text=${encodeURIComponent(lastHrdHandoverText)}`;
+    }
+    if (bar) {
+        bar.classList.remove('hidden');
+        bar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+}
+
+function showHrdHandoverBarForEmail(email) {
+    const u = registeredUsers.find(item => item.email.toLowerCase() === String(email || '').toLowerCase());
+    if (!u) return;
+    showHrdHandoverBar(u);
+}
+
+function copyHrdHandoverMessage() {
+    if (!lastHrdHandoverText) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(lastHrdHandoverText)
+            .then(() => showToast('Pesan info login berhasil disalin ke clipboard.', 'success'))
+            .catch(() => showToast('Gagal menyalin pesan.', 'error'));
+    } else {
+        showToast('Browser tidak mendukung salin otomatis.', 'info');
+    }
+}
+
+function dismissHrdHandoverBar() {
+    const bar = document.getElementById('hrd-wa-handover-bar');
+    if (bar) bar.classList.add('hidden');
+}
+
+function getHrdFilteredStaffList(searchQ = '') {
+    const q = String(searchQ || '').trim().toLowerCase();
+    return registeredUsers
+        .filter(u => u && u.role !== 'GUEST')
+        .filter(u => {
+            if (!q) return true;
+            const roleLabel = ROLE_PERMISSIONS[u.role]?.label || u.role;
+            return `${u.name} ${u.email} ${u.wa} ${u.role} ${roleLabel}`.toLowerCase().includes(q);
+        })
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+}
+
+function renderHrdOnboardingView() {
+    if (!canAccessHrdDashboard()) return;
+    const searchQ = (document.getElementById('hrd-filter-search')?.value || '').trim().toLowerCase();
+    const isWebmaster = currentUser.role === 'WEBMASTER';
+    const meEmail = (currentUser.email || '').toLowerCase();
+    const assignableRoles = getAssignableRolesForCurrentActor();
+
+    // --- BAGIAN A: ANTREAN PENDING (JALUR A) ---
+    const pendingList = onboardingRequests.filter(r => r.status === 'PENDING');
+    const pendingPill = document.getElementById('hrd-onboarding-pending-pill');
+    const pendingTbody = document.getElementById('hrd-onboarding-pending-tbody');
+    const pendingMobile = document.getElementById('hrd-onboarding-pending-mobile-cards');
+
+    if (pendingPill) {
+        pendingPill.textContent = `${pendingList.length} Menunggu`;
+        pendingPill.className = pendingList.length > 0
+            ? 'px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-extrabold'
+            : 'px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold';
+    }
+
+    if (pendingTbody) {
+        if (pendingList.length === 0) {
+            const emptyMsg = 'Tidak ada pengajuan akses karyawan baru yang menunggu verifikasi.';
+            pendingTbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-xs text-slate-500">${emptyMsg}</td></tr>`;
+            if (pendingMobile) pendingMobile.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">${emptyMsg}</div>`;
+        } else {
+            pendingTbody.innerHTML = pendingList.map(req => {
+                const safeId = escHtml(req.id);
+                const guessedRole = guessDefaultRoleFromDivision(req.division);
+                const roleOpts = assignableRoles.map(r =>
+                    `<option value="${escHtml(r.key)}" ${r.key === guessedRole ? 'selected' : ''}>${escHtml(r.label)}</option>`
+                ).join('');
+                return `
+                    <tr class="hover:bg-slate-50/80 align-top">
+                        <td class="py-3 px-4">
+                            <p class="font-extrabold text-slate-900">${escHtml(req.fullName)}</p>
+                            <p class="text-[11px] text-slate-500">${escHtml(req.email)}</p>
+                        </td>
+                        <td class="py-3 px-4">
+                            <p class="font-semibold text-slate-800">${escHtml(req.wa || '-')}</p>
+                            <p class="text-[11px] text-slate-500">${escHtml(req.division || '-')}</p>
+                        </td>
+                        <td class="py-3 px-4 max-w-xs">
+                            <p class="font-semibold text-slate-800">${req.joinDate ? escHtml(formatDateID(req.joinDate)) : '-'}</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">${escHtml(req.notes || 'Tidak ada catatan')}</p>
+                        </td>
+                        <td class="py-3 px-4 whitespace-nowrap">
+                            <select id="onb-role-d-${safeId}" aria-label="Pilih role untuk ${escHtml(req.fullName)}" class="text-xs font-semibold border border-slate-200 rounded-xl px-2.5 py-1.5 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                ${roleOpts}
+                            </select>
+                        </td>
+                        <td class="py-3 px-4 text-center whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button" onclick="handleApproveOnboarding('${safeId}', 'd')" class="jc-touch-btn px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">
+                                    <i class="fa-solid fa-check mr-1"></i>ACC &amp; Aktifkan
+                                </button>
+                                <button type="button" onclick="handleRejectOnboarding('${safeId}')" class="jc-touch-btn px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold">
+                                    Tolak
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            if (pendingMobile) {
+                pendingMobile.innerHTML = pendingList.map(req => {
+                    const safeId = escHtml(req.id);
+                    const guessedRole = guessDefaultRoleFromDivision(req.division);
+                    const roleOpts = assignableRoles.map(r =>
+                        `<option value="${escHtml(r.key)}" ${r.key === guessedRole ? 'selected' : ''}>${escHtml(r.label)}</option>`
+                    ).join('');
+                    return `
+                        <div class="p-4 space-y-2.5 bg-white">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-extrabold text-slate-900 truncate">${escHtml(req.fullName)}</p>
+                                    <p class="text-[11px] text-slate-500 truncate">${escHtml(req.email)}</p>
+                                </div>
+                                <span class="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">Pending</span>
+                            </div>
+                            <p class="text-xs text-slate-700"><strong>WA:</strong> ${escHtml(req.wa || '-')} • <strong>Divisi:</strong> ${escHtml(req.division || '-')}</p>
+                            <p class="text-[11px] text-slate-500">Tgl Masuk: ${req.joinDate ? escHtml(formatDateID(req.joinDate)) : '-'} ${req.notes ? `• ${escHtml(req.notes)}` : ''}</p>
+                            <div class="pt-2 border-t border-slate-100 flex flex-col gap-2">
+                                <select id="onb-role-m-${safeId}" aria-label="Pilih role mobile untuk ${escHtml(req.fullName)}" class="w-full text-xs font-semibold border border-slate-200 rounded-xl px-3 py-2 bg-white text-slate-800">
+                                    ${roleOpts}
+                                </select>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" onclick="handleApproveOnboarding('${safeId}', 'm')" class="jc-touch-btn flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">ACC &amp; Aktifkan</button>
+                                    <button type="button" onclick="handleRejectOnboarding('${safeId}')" class="jc-touch-btn px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Tolak</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+    }
+
+    // --- BAGIAN B: DAFTAR KARYAWAN AKTIF & OFFBOARDING ---
+    const staffList = getHrdFilteredStaffList(searchQ);
+    const staffTbody = document.getElementById('hrd-staff-tbody');
+    const staffMobile = document.getElementById('hrd-staff-mobile-cards');
+
+    if (staffTbody) {
+        if (staffList.length === 0) {
+            const emptyMsg = 'Tidak ada data karyawan sesuai filter pencarian.';
+            staffTbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-slate-500">${emptyMsg}</td></tr>`;
+            if (staffMobile) staffMobile.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">${emptyMsg}</div>`;
+        } else {
+            staffTbody.innerHTML = staffList.map(u => {
+                const safeEmail = escHtml(u.email);
+                const jsEmail = u.email.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                const roleLabel = ROLE_PERMISSIONS[u.role]?.label || u.role;
+                const canManageTarget = isWebmaster || u.role !== 'WEBMASTER';
+                const isSelf = u.email.toLowerCase() === meEmail;
+                const pwBadge = u.isDefaultPassword
+                    ? `<span class="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">Default</span>`
+                    : `<span class="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">Custom</span>`;
+
+                const actionsHtml = !canManageTarget
+                    ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold"><i class="fa-solid fa-shield-halved"></i>Khusus Webmaster</span>`
+                    : `<div class="inline-flex items-center justify-center gap-1">
+                            <button type="button" aria-label="Kirim atau salin info login via WhatsApp" title="Kirim / Salin Info Login via WA" onclick="showHrdHandoverBarForEmail('${jsEmail}')" class="jc-touch-btn px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold"><i class="fa-brands fa-whatsapp"></i></button>
+                            <button type="button" title="Edit Data Karyawan" onclick="openHrdEditEmployeeModal('${jsEmail}')" class="jc-touch-btn px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold">Edit</button>
+                            <button type="button" title="Reset Password ke 12345678" onclick="handleHrdResetEmployeePassword('${jsEmail}')" class="jc-touch-btn px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px] font-bold">Reset PW</button>
+                            ${isSelf ? '' : `<button type="button" title="Nonaktifkan / Offboard Karyawan" onclick="handleHrdOffboardEmployee('${jsEmail}')" class="jc-touch-btn px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold">Offboard</button>`}
+                       </div>`;
+
+                return `
+                    <tr class="hover:bg-slate-50/80">
+                        <td class="py-3 px-4">
+                            <p class="font-bold text-slate-900">${escHtml(u.name)}</p>
+                            <p class="text-[11px] text-slate-500">${safeEmail}</p>
+                        </td>
+                        <td class="py-3 px-4 whitespace-nowrap text-slate-700">${escHtml(u.wa || '-')}</td>
+                        <td class="py-3 px-4 whitespace-nowrap">
+                            <span class="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 text-[11px] font-bold">${escHtml(roleLabel)}</span>
+                        </td>
+                        <td class="py-3 px-4 whitespace-nowrap text-slate-700">${u.joinDate ? escHtml(formatDateID(u.joinDate)) : '-'}</td>
+                        <td class="py-3 px-4 text-center whitespace-nowrap">${pwBadge}</td>
+                        <td class="py-3 px-4 text-center whitespace-nowrap no-print">${actionsHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            if (staffMobile) {
+                staffMobile.innerHTML = staffList.map(u => {
+                    const jsEmail = u.email.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    const roleLabel = ROLE_PERMISSIONS[u.role]?.label || u.role;
+                    const canManageTarget = isWebmaster || u.role !== 'WEBMASTER';
+                    const isSelf = u.email.toLowerCase() === meEmail;
+                    return `
+                        <div class="p-4 space-y-2 bg-white">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-extrabold text-slate-900 truncate">${escHtml(u.name)}</p>
+                                    <p class="text-[11px] text-slate-500 truncate">${escHtml(u.email)}</p>
+                                </div>
+                                <span class="shrink-0 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-[11px] font-bold">${escHtml(roleLabel)}</span>
+                            </div>
+                            <p class="text-[11px] text-slate-600">WA: ${escHtml(u.wa || '-')} • Masuk: ${u.joinDate ? escHtml(formatDateID(u.joinDate)) : '-'} • PW: <strong>${u.isDefaultPassword ? 'Default' : 'Custom'}</strong></p>
+                            <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+                                ${!canManageTarget
+                                    ? `<span class="text-[11px] font-bold text-slate-500"><i class="fa-solid fa-shield-halved mr-1"></i>Akun Webmaster dilindungi</span>`
+                                    : `<button type="button" onclick="showHrdHandoverBarForEmail('${jsEmail}')" class="jc-touch-btn px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold"><i class="fa-brands fa-whatsapp mr-1"></i>WA Info</button>
+                                       <button type="button" onclick="openHrdEditEmployeeModal('${jsEmail}')" class="jc-touch-btn px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">Edit</button>
+                                       <button type="button" onclick="handleHrdResetEmployeePassword('${jsEmail}')" class="jc-touch-btn px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold">Reset PW</button>
+                                       ${isSelf ? '' : `<button type="button" onclick="handleHrdOffboardEmployee('${jsEmail}')" class="jc-touch-btn px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Offboard</button>`}`
+                                }
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+    }
+
+    // --- BAGIAN C: RIWAYAT VERIFIKASI ONBOARDING ---
+    const historyTbody = document.getElementById('hrd-onboarding-history-tbody');
+    if (historyTbody) {
+        const histRows = onboardingRequests.filter(r => r.status !== 'PENDING').slice(0, 25);
+        if (histRows.length === 0) {
+            historyTbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-xs text-slate-500">Belum ada riwayat verifikasi onboarding.</td></tr>`;
+        } else {
+            historyTbody.innerHTML = histRows.map(r => {
+                const isAcc = r.status === 'APPROVED';
+                const statusBadge = isAcc
+                    ? `<span class="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">Disetujui (${escHtml(ROLE_PERMISSIONS[r.assignedRole]?.label || r.assignedRole || '-')})</span>`
+                    : `<span class="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-bold">Ditolak</span>`;
+                return `
+                    <tr class="hover:bg-slate-50/80">
+                        <td class="py-2.5 px-4">
+                            <p class="font-bold text-slate-900">${escHtml(r.fullName)}</p>
+                            <p class="text-[11px] text-slate-500">${escHtml(r.email)}</p>
+                        </td>
+                        <td class="py-2.5 px-4 text-slate-700">${escHtml(r.division || '-')}</td>
+                        <td class="py-2.5 px-4">${statusBadge}</td>
+                        <td class="py-2.5 px-4 text-slate-600">
+                            <p class="font-semibold">${escHtml(r.reviewedBy || '-')}</p>
+                            <p class="text-[11px] text-slate-500">${escHtml(formatTimestampShortID(r.reviewedAt))}</p>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+    }
+}
+
+function handleApproveOnboarding(reqId, mode = 'd') {
+    if (!canAccessHrdDashboard()) return;
+    const req = onboardingRequests.find(r => r.id === reqId);
+    if (!req) return;
+    const sel = document.getElementById(`onb-role-${mode}-${reqId}`);
+    const chosenRole = sel ? sel.value : guessDefaultRoleFromDivision(req.division);
+    if (currentUser.role !== 'WEBMASTER' && chosenRole === 'WEBMASTER') {
+        showToast('HRD tidak berwenang menetapkan role Webmaster.', 'error');
+        return;
+    }
+
+    const roleLabel = ROLE_PERMISSIONS[chosenRole]?.label || chosenRole;
+    if (!window.confirm(`Aktifkan akun untuk ${req.fullName} (${req.email}) dengan role ${roleLabel}?\nPassword awal otomatis: ${DEFAULT_USER_PASSWORD}`)) {
+        return;
+    }
+
+    runGas('approveOnboardingRequest', [reqId, chosenRole, {}], res => {
+        if (!res || !res.success) {
+            showToast((res && res.message) || 'Gagal mengaktifkan akun karyawan.', 'error');
+            return;
+        }
+        req.status = 'APPROVED';
+        req.assignedRole = chosenRole;
+        req.reviewedBy = currentUser.name;
+        req.reviewedAt = getNowTimestampISO();
+
+        const newUser = res.user || {
+            email: req.email,
+            name: req.fullName,
+            role: chosenRole,
+            wa: req.wa,
+            joinDate: req.joinDate || '',
+            isDefaultPassword: true
+        };
+        const idx = registeredUsers.findIndex(u => u.email.toLowerCase() === newUser.email.toLowerCase());
+        if (idx === -1) registeredUsers.push(newUser);
+        else registeredUsers[idx] = newUser;
+
+        renderHrdDashboard(false);
+        if (activePortalTab === 'webmaster') renderWebmasterUsers();
+        showToast(`Akun ${newUser.name} berhasil diaktifkan!`, 'success');
+        showHrdHandoverBar(newUser);
+    }, () => {
+        showToast('Gagal menghubungi server onboarding.', 'error');
+    });
+}
+
+function handleRejectOnboarding(reqId) {
+    if (!canAccessHrdDashboard()) return;
+    const req = onboardingRequests.find(r => r.id === reqId);
+    if (!req) return;
+    const reason = window.prompt(`Alasan penolakan pengajuan untuk ${req.fullName} (opsional):`, '');
+    if (reason === null) return;
+
+    runGas('rejectOnboardingRequest', [reqId, reason.trim()], res => {
+        if (!res || !res.success) {
+            showToast((res && res.message) || 'Gagal menolak pengajuan.', 'error');
+            return;
+        }
+        req.status = 'REJECTED';
+        req.reviewedBy = currentUser.name;
+        req.reviewedAt = getNowTimestampISO();
+        if (reason.trim()) req.notes = reason.trim();
+        renderHrdOnboardingView();
+        updateHrdAlertsAndBadges();
+        showToast(`Pengajuan ${req.fullName} ditandai ditolak.`, 'info');
+    }, () => {
+        showToast('Gagal menghubungi server onboarding.', 'error');
+    });
+}
+
+function openHrdAddEmployeeModal() {
+    if (!canAccessHrdDashboard()) return;
+    const form = document.getElementById('form-hrd-add-employee');
+    if (form) form.reset();
+    const joinEl = document.getElementById('hrd-add-join-date');
+    if (joinEl) joinEl.value = todayStr;
+    populateHrdRoleSelect('hrd-add-role', 'ADMIN_MP');
+    const modal = document.getElementById('modal-hrd-add-employee');
+    if (modal && modal.classList.contains('hidden')) {
+        toggleModal('modal-hrd-add-employee');
+    }
+}
+
+function handleHrdAddEmployeeDirect(e) {
+    if (e) e.preventDefault();
+    if (!canAccessHrdDashboard()) return;
+
+    const name = (document.getElementById('hrd-add-name')?.value || '').trim();
+    const email = (document.getElementById('hrd-add-email')?.value || '').trim().toLowerCase();
+    const wa = (document.getElementById('hrd-add-wa')?.value || '').trim();
+    const role = (document.getElementById('hrd-add-role')?.value || 'ADMIN_MP').trim().toUpperCase();
+    const joinDate = (document.getElementById('hrd-add-join-date')?.value || '').trim();
+
+    if (!name || !email || !wa) {
+        showToast('Nama lengkap, Email, dan No. WhatsApp wajib diisi.', 'error');
+        return;
+    }
+    if (currentUser.role !== 'WEBMASTER' && role === 'WEBMASTER') {
+        showToast('HRD tidak berwenang membuat akun Webmaster.', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('btn-hrd-add-submit');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Mengaktifkan...';
+    }
+
+    runGas('addUserByWebmaster', [{ name, email, wa, role, joinDate }], res => {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Aktifkan Akun Sekarang';
+        }
+        if (!res || !res.success) {
+            showToast((res && res.message) || 'Gagal menambah karyawan baru.', 'error');
+            return;
+        }
+        const newUser = res.user || { email, name, role, wa, joinDate, isDefaultPassword: true };
+        const idx = registeredUsers.findIndex(u => u.email.toLowerCase() === newUser.email.toLowerCase());
+        if (idx === -1) registeredUsers.push(newUser);
+        else registeredUsers[idx] = newUser;
+
+        toggleModal('modal-hrd-add-employee');
+        renderHrdDashboard(false);
+        if (activePortalTab === 'webmaster') renderWebmasterUsers();
+        showToast(`Akun karyawan ${newUser.name} aktif dengan password awal ${DEFAULT_USER_PASSWORD}.`, 'success');
+        showHrdHandoverBar(newUser);
+    }, () => {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Aktifkan Akun Sekarang';
+        }
+        showToast('Gagal menghubungi server aktivasi akun.', 'error');
+    });
+}
+
+function openHrdEditEmployeeModal(email) {
+    if (!canAccessHrdDashboard()) return;
+    const u = registeredUsers.find(item => item.email.toLowerCase() === String(email || '').toLowerCase());
+    if (!u) return;
+    if (currentUser.role !== 'WEBMASTER' && u.role === 'WEBMASTER') {
+        showToast('HRD tidak berwenang mengubah akun Webmaster.', 'error');
+        return;
+    }
+
+    const elHidden = document.getElementById('hrd-edit-email-hidden');
+    const elDisp = document.getElementById('hrd-edit-email-display');
+    const elName = document.getElementById('hrd-edit-name');
+    const elWa = document.getElementById('hrd-edit-wa');
+    const elJoin = document.getElementById('hrd-edit-join-date');
+
+    if (elHidden) elHidden.value = u.email;
+    if (elDisp) elDisp.value = u.email;
+    if (elName) elName.value = u.name || '';
+    if (elWa) elWa.value = u.wa || '';
+    if (elJoin) elJoin.value = u.joinDate || '';
+    populateHrdRoleSelect('hrd-edit-role', u.role);
+
+    const modal = document.getElementById('modal-hrd-edit-employee');
+    if (modal && modal.classList.contains('hidden')) {
+        toggleModal('modal-hrd-edit-employee');
+    }
+}
+
+function handleHrdSaveEditedEmployee(e) {
+    if (e) e.preventDefault();
+    if (!canAccessHrdDashboard()) return;
+    const email = (document.getElementById('hrd-edit-email-hidden')?.value || '').trim().toLowerCase();
+    const name = (document.getElementById('hrd-edit-name')?.value || '').trim();
+    const wa = (document.getElementById('hrd-edit-wa')?.value || '').trim();
+    const role = (document.getElementById('hrd-edit-role')?.value || '').trim().toUpperCase();
+    const joinDate = (document.getElementById('hrd-edit-join-date')?.value || '').trim();
+
+    if (!email || !name) {
+        showToast('Nama lengkap wajib diisi.', 'error');
+        return;
+    }
+    if (currentUser.role !== 'WEBMASTER' && role === 'WEBMASTER') {
+        showToast('HRD tidak berwenang menetapkan role Webmaster.', 'error');
+        return;
+    }
+
+    runGas('updateUserProfileInSheet', [email, { name, wa, role, joinDate }], res => {
+        if (!res || !res.success) {
+            showToast((res && res.message) || 'Gagal menyimpan perubahan karyawan.', 'error');
+            return;
+        }
+        const idx = registeredUsers.findIndex(u => u.email.toLowerCase() === email);
+        if (idx !== -1) {
+            registeredUsers[idx] = {
+                ...registeredUsers[idx],
+                name,
+                wa: res.patch?.wa !== undefined ? res.patch.wa : wa,
+                role,
+                joinDate
+            };
+        }
+        toggleModal('modal-hrd-edit-employee');
+        renderHrdDashboard(false);
+        if (activePortalTab === 'webmaster') renderWebmasterUsers();
+        showToast(`Data karyawan ${name} berhasil diperbarui.`, 'success');
+    }, () => {
+        showToast('Gagal menyimpan perubahan ke server.', 'error');
+    });
+}
+
+function handleHrdResetEmployeePassword(email) {
+    if (!canAccessHrdDashboard()) return;
+    const u = registeredUsers.find(item => item.email.toLowerCase() === String(email || '').toLowerCase());
+    if (!u) return;
+    if (currentUser.role !== 'WEBMASTER' && u.role === 'WEBMASTER') {
+        showToast('HRD tidak berwenang mereset password akun Webmaster.', 'error');
+        return;
+    }
+    if (!window.confirm(`Reset password ${u.name} (${u.email}) kembali ke default "${DEFAULT_USER_PASSWORD}"?`)) {
+        return;
+    }
+
+    runGas('resetUserPasswordByWebmaster', [u.email], res => {
+        if (!res || !res.success) {
+            showToast((res && res.message) || 'Gagal mereset password.', 'error');
+            return;
+        }
+        u.isDefaultPassword = true;
+        renderHrdOnboardingView();
+        showToast(`Password ${u.name} berhasil direset ke ${DEFAULT_USER_PASSWORD}.`, 'success');
+        showHrdHandoverBar(u);
+    }, () => {
+        showToast('Gagal menghubungi server reset password.', 'error');
+    });
+}
+
+function handleHrdOffboardEmployee(email) {
+    if (!canAccessHrdDashboard()) return;
+    const u = registeredUsers.find(item => item.email.toLowerCase() === String(email || '').toLowerCase());
+    if (!u) return;
+    if (u.email.toLowerCase() === (currentUser.email || '').toLowerCase()) {
+        showToast('Tidak dapat menonaktifkan akun Anda sendiri.', 'error');
+        return;
+    }
+    if (currentUser.role !== 'WEBMASTER' && u.role === 'WEBMASTER') {
+        showToast('HRD tidak berwenang menghapus akun Webmaster.', 'error');
+        return;
+    }
+    if (!window.confirm(`OFFBOARDING KARYAWAN:\nNonaktifkan & hapus akses login untuk ${u.name} (${u.email})?\n\nCatatan: Riwayat cuti & job tracker lama tetap tersimpan rapi di arsip.`)) {
+        return;
+    }
+
+    runGas('deleteUserInSheet', [u.email], res => {
+        if (!res || !res.success) {
+            showToast((res && res.message) || 'Gagal menonaktifkan karyawan.', 'error');
+            return;
+        }
+        registeredUsers = registeredUsers.filter(item => item.email.toLowerCase() !== u.email.toLowerCase());
+        renderHrdDashboard(false);
+        if (activePortalTab === 'webmaster') renderWebmasterUsers();
+        showToast(`Akses login ${u.name} berhasil dinonaktifkan (Offboarding selesai).`, 'success');
+    }, () => {
+        showToast('Gagal menghubungi server offboarding.', 'error');
+    });
 }

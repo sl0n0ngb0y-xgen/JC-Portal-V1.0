@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { onRequestPost as adminUsersPost } from '../webapp/functions/api/admin-users.js';
+import { onRequestPost as onboardingPost } from '../webapp/functions/api/onboarding.js';
 import { onRequestPost as jcHelperPost } from '../webapp/functions/api/jc-helper.js';
 import { onRequestGet as waWebhookGet, onRequestPost as waWebhookPost } from '../webapp/functions/api/whatsapp-webhook.js';
 
@@ -48,8 +49,8 @@ const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url || '/', `http://localhost:${PORT}`);
   const pathname = decodeURIComponent(urlObj.pathname);
 
-  // Local Cloudflare Pages Functions: /api/admin-users, /api/jc-helper, /api/whatsapp-webhook
-  if (pathname === '/api/admin-users' || pathname === '/api/jc-helper' || pathname === '/api/whatsapp-webhook') {
+  // Local Cloudflare Pages Functions: /api/admin-users, /api/onboarding, /api/jc-helper, /api/whatsapp-webhook
+  if (pathname === '/api/admin-users' || pathname === '/api/onboarding' || pathname === '/api/jc-helper' || pathname === '/api/whatsapp-webhook') {
     try {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
@@ -73,6 +74,8 @@ const server = http.createServer(async (req, res) => {
       let webRes;
       if (pathname === '/api/admin-users' && req.method === 'POST') {
         webRes = await adminUsersPost({ request: webReq, env: workerEnv });
+      } else if (pathname === '/api/onboarding' && req.method === 'POST') {
+        webRes = await onboardingPost({ request: webReq, env: workerEnv });
       } else if (pathname === '/api/jc-helper' && req.method === 'POST') {
         webRes = await jcHelperPost({ request: webReq, env: workerEnv });
       } else if (pathname === '/api/whatsapp-webhook' && req.method === 'GET') {

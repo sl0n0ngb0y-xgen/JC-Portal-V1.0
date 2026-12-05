@@ -133,11 +133,17 @@
                     </button>
                 </form>
 
-                <!-- Akses Guest Tanpa Password -->
-                <button type="button" onclick="loginAsGuestDirect()" class="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-slate-100/80 hover:bg-slate-200/80 text-slate-700 text-xs font-bold transition-all flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-eye text-slate-500"></i>
-                    <span>Masuk sebagai Guest / Tamu (Tanpa Password — Read-Only)</span>
-                </button>
+                <!-- Akses Guest & Pengajuan Karyawan Baru -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button type="button" onclick="loginAsGuestDirect()" class="w-full py-2.5 px-3.5 rounded-xl border border-slate-300 bg-slate-100/80 hover:bg-slate-200/80 text-slate-700 text-xs font-bold transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-eye text-slate-500"></i>
+                        <span>Masuk sebagai Guest</span>
+                    </button>
+                    <button type="button" onclick="openOnboardingRequestModal()" class="w-full py-2.5 px-3.5 rounded-xl border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-user-plus"></i>
+                        <span>Karyawan Baru? Ajukan Akses</span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -1948,19 +1954,24 @@
                         </div>
                     </div>
 
-                    <!-- 3 Sub-Tab Navigasi Dashboard HRD -->
+                    <!-- 4 Sub-Tab Navigasi Dashboard HRD -->
                     <div class="no-print bg-slate-200/80 p-1.5 rounded-2xl border border-slate-300/80 flex flex-wrap gap-1.5">
-                        <button type="button" id="hrd-tab-ongoing" onclick="switchHrdSubTab('ongoing')" class="flex-1 min-w-[155px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-900 text-white shadow-sm transition-all">
+                        <button type="button" id="hrd-tab-ongoing" onclick="switchHrdSubTab('ongoing')" class="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-900 text-white shadow-sm transition-all">
                             <i class="fa-solid fa-calendar-week"></i>
-                            <span>Cuti On-Going (Per Bulan)</span>
+                            <span>Cuti On-Going</span>
                         </button>
-                        <button type="button" id="hrd-tab-history" onclick="switchHrdSubTab('history')" class="flex-1 min-w-[155px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-white/70 transition-all">
+                        <button type="button" id="hrd-tab-history" onclick="switchHrdSubTab('history')" class="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-white/70 transition-all">
                             <i class="fa-solid fa-clock-rotate-left"></i>
                             <span>Histori Tahunan</span>
                         </button>
-                        <button type="button" id="hrd-tab-recap" onclick="switchHrdSubTab('recap')" class="flex-1 min-w-[155px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-white/70 transition-all">
+                        <button type="button" id="hrd-tab-recap" onclick="switchHrdSubTab('recap')" class="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-white/70 transition-all">
                             <i class="fa-solid fa-chart-column"></i>
                             <span>Rekap Tahunan</span>
+                        </button>
+                        <button type="button" id="hrd-tab-onboarding" onclick="switchHrdSubTab('onboarding')" class="flex-1 min-w-[155px] flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-white/70 transition-all">
+                            <i class="fa-solid fa-user-plus"></i>
+                            <span>Onboarding &amp; Karyawan</span>
+                            <span id="hrd-tab-onboarding-badge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-brand-600 text-white">0</span>
                         </button>
                     </div>
 
@@ -2094,6 +2105,129 @@
                                     <!-- Diisi via JS -->
                                 </tfoot>
                             </table>
+                        </div>
+                    </div>
+
+                    <!-- SUB-TAB 4: ONBOARDING KARYAWAN BARU & MANAJEMEN KARYAWAN (JALUR GANDA) -->
+                    <div id="hrd-panel-onboarding" class="hidden space-y-5">
+
+                        <!-- Kartu Serah Terima Info Login 1-Klik WhatsApp (Muncul Setelah ACC / Tambah Karyawan) -->
+                        <div id="hrd-wa-handover-bar" class="hidden no-print bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+                            <div class="flex items-start gap-3 min-w-0">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                                    <i class="fa-brands fa-whatsapp text-lg"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <p class="text-sm font-extrabold text-emerald-900">Akun Karyawan Aktif — Siap Kirim Info Login!</p>
+                                    <p id="hrd-wa-handover-summary" class="text-xs text-emerald-800 mt-0.5">-</p>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                <a id="hrd-wa-handover-link" href="#" target="_blank" rel="noopener noreferrer" class="jc-touch-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors">
+                                    <i class="fa-brands fa-whatsapp"></i>
+                                    <span>Kirim Info Login via WA</span>
+                                </a>
+                                <button type="button" onclick="copyHrdHandoverMessage()" class="jc-touch-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-colors">
+                                    <i class="fa-regular fa-copy"></i>
+                                    <span>Salin Pesan</span>
+                                </button>
+                                <button type="button" aria-label="Tutup banner serah terima" onclick="dismissHrdHandoverBar()" class="jc-touch-btn p-2 rounded-lg text-emerald-700 hover:text-slate-900">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Bagian A: Antrean Pengajuan Akses Mandiri (Jalur A — Menunggu ACC HRD) -->
+                        <div class="no-print bg-white rounded-2xl border-2 border-slate-300 border-t-4 border-t-brand-600 shadow-sm overflow-hidden">
+                            <div class="p-5 sm:p-6 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                                        <i class="fa-solid fa-user-clock text-brand-600"></i>
+                                        <span>Antrean Pengajuan Akses Karyawan Baru (Jalur Mandiri)</span>
+                                    </h2>
+                                    <p class="text-xs text-slate-500 mt-0.5">Karyawan yang mengajukan akun dari halaman login. Pilih role lalu klik <strong>ACC &amp; Aktifkan</strong> (password awal otomatis <code>12345678</code>).</p>
+                                </div>
+                                <span id="hrd-onboarding-pending-pill" class="px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-extrabold">0 Menunggu</span>
+                            </div>
+                            <div id="hrd-onboarding-pending-mobile-cards" class="md:hidden divide-y divide-slate-200">
+                                <!-- Diisi via JS -->
+                            </div>
+                            <div class="hidden md:block overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider">
+                                            <th class="py-3 px-4">Calon Karyawan</th>
+                                            <th class="py-3 px-4">No. WA &amp; Divisi</th>
+                                            <th class="py-3 px-4">Tgl Masuk &amp; Catatan</th>
+                                            <th class="py-3 px-4">Tetapkan Role</th>
+                                            <th class="py-3 px-4 text-center">Keputusan HRD</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="hrd-onboarding-pending-tbody" class="divide-y divide-slate-200 text-xs">
+                                        <!-- Diisi via JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Bagian B: Daftar Karyawan Aktif & Tambah Langsung (Jalur B + Offboarding) -->
+                        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                            <div class="p-5 sm:p-6 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                    <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                                        <i class="fa-solid fa-id-card-clip text-brand-600"></i>
+                                        <span>Daftar Karyawan Aktif &amp; Offboarding</span>
+                                    </h2>
+                                    <p class="text-xs text-slate-500 mt-0.5">HRD dapat menambah karyawan langsung, memperbarui WA/tgl masuk/role (non-Webmaster), reset password, atau menonaktifkan akses saat resign.</p>
+                                </div>
+                                <button type="button" onclick="openHrdAddEmployeeModal()" class="no-print jc-touch-btn inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-sm shrink-0 transition-colors">
+                                    <i class="fa-solid fa-user-plus"></i>
+                                    <span>Tambah Karyawan Langsung</span>
+                                </button>
+                            </div>
+                            <div id="hrd-staff-mobile-cards" class="md:hidden no-print divide-y divide-slate-200">
+                                <!-- Diisi via JS -->
+                            </div>
+                            <div class="hidden md:block print-show-block overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider">
+                                            <th class="py-3 px-4">Nama &amp; Email</th>
+                                            <th class="py-3 px-4">No. WhatsApp</th>
+                                            <th class="py-3 px-4">Role Akses</th>
+                                            <th class="py-3 px-4">Tgl Masuk</th>
+                                            <th class="py-3 px-4 text-center">Password</th>
+                                            <th class="py-3 px-4 text-center no-print">Aksi HRD</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="hrd-staff-tbody" class="divide-y divide-slate-200 text-xs">
+                                        <!-- Diisi via JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Bagian C: Riwayat Pengajuan Onboarding Terbaru -->
+                        <div class="no-print bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                            <div class="p-4 sm:p-5 border-b border-slate-100">
+                                <h3 class="text-sm font-extrabold text-slate-900">Riwayat Verifikasi Onboarding</h3>
+                                <p class="text-xs text-slate-500 mt-0.5">Catatan pengajuan yang sudah disetujui maupun ditolak oleh HRD / Webmaster.</p>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider">
+                                            <th class="py-2.5 px-4">Nama &amp; Email</th>
+                                            <th class="py-2.5 px-4">Divisi</th>
+                                            <th class="py-2.5 px-4">Role / Status</th>
+                                            <th class="py-2.5 px-4">Diproses Oleh</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="hrd-onboarding-history-tbody" class="divide-y divide-slate-200 text-xs">
+                                        <!-- Diisi via JS -->
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
 
@@ -2809,6 +2943,170 @@
                     Mengerti
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- Modal: Pengajuan Akses Karyawan Baru (Publik dari Layar Login — Jalur A) -->
+    <div id="modal-onboarding-request" role="dialog" aria-modal="true" aria-labelledby="modal-onboarding-request-title" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden fade-in my-4">
+            <div class="px-6 py-4 border-b border-slate-100 bg-brand-50 flex items-center justify-between">
+                <div>
+                    <h3 id="modal-onboarding-request-title" class="font-extrabold text-slate-900 text-base flex items-center gap-2">
+                        <i class="fa-solid fa-user-plus text-brand-600"></i>
+                        <span>Ajukan Akses Karyawan Baru</span>
+                    </h3>
+                    <p class="text-[11px] text-slate-600 mt-0.5">Data akan diverifikasi HRD sebelum akun diaktifkan.</p>
+                </div>
+                <button type="button" aria-label="Tutup dialog" onclick="toggleModal('modal-onboarding-request')" class="jc-touch-btn text-slate-500 hover:text-slate-700">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="form-onboarding-request" onsubmit="handleSubmitOnboardingRequest(event); return false;" class="p-6 space-y-3.5">
+                <input type="text" id="onb-website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden">
+                <div>
+                    <label for="onb-name" class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
+                    <input type="text" id="onb-name" required placeholder="Contoh: Rina Sari" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="onb-email" class="block text-xs font-semibold text-slate-700 mb-1">Email Gmail Aktif *</label>
+                        <input type="email" id="onb-email" required placeholder="nama.anda@gmail.com" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label for="onb-wa" class="block text-xs font-semibold text-slate-700 mb-1">No. WhatsApp Aktif *</label>
+                        <input type="tel" id="onb-wa" required placeholder="081234567890" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="onb-division" class="block text-xs font-semibold text-slate-700 mb-1">Divisi / Toko *</label>
+                        <select id="onb-division" required class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="">-- Pilih Divisi / Toko --</option>
+                            <option value="Admin Marketplace (Godwin / Sidji / JSH / JC / Maxiclub)">Admin Marketplace</option>
+                            <option value="Staff Desain">Staff Desain</option>
+                            <option value="Tim Konten / Studio Foto">Tim Konten / Studio Foto</option>
+                            <option value="Admin Gudang">Admin Gudang</option>
+                            <option value="Tim Branding / Digital Marketing">Tim Branding / Digital Marketing</option>
+                            <option value="HRD &amp; Umum">HRD &amp; Umum</option>
+                            <option value="Lainnya">Lainnya</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="onb-join-date" class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Mulai Kerja</label>
+                        <input type="date" id="onb-join-date" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+                <div>
+                    <label for="onb-notes" class="block text-xs font-semibold text-slate-700 mb-1">Catatan / Posisi (Opsional)</label>
+                    <textarea id="onb-notes" rows="2" placeholder="Misal: Admin Toko Godwin baru, mulai masuk hari ini..." class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+                </div>
+                <div id="onb-feedback-box" class="hidden p-3 rounded-xl text-xs font-semibold"></div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="toggleModal('modal-onboarding-request')" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Tutup</button>
+                    <button type="submit" id="btn-onb-submit" class="px-5 py-2 text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white rounded-xl shadow-sm flex items-center gap-1.5">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>Kirim Pengajuan ke HRD</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Tambah Karyawan Langsung oleh HRD / Webmaster (Jalur B) -->
+    <div id="modal-hrd-add-employee" role="dialog" aria-modal="true" aria-labelledby="modal-hrd-add-employee-title" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden fade-in my-4">
+            <div class="px-6 py-4 border-b border-slate-100 bg-brand-50 flex items-center justify-between">
+                <div>
+                    <h3 id="modal-hrd-add-employee-title" class="font-extrabold text-slate-900 text-base flex items-center gap-2">
+                        <i class="fa-solid fa-user-plus text-brand-600"></i>
+                        <span>Tambah Karyawan Baru Langsung</span>
+                    </h3>
+                    <p class="text-[11px] text-slate-600 mt-0.5">Akun langsung aktif dengan password default <code>12345678</code>.</p>
+                </div>
+                <button type="button" aria-label="Tutup dialog" onclick="toggleModal('modal-hrd-add-employee')" class="jc-touch-btn text-slate-500 hover:text-slate-700">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="form-hrd-add-employee" onsubmit="handleHrdAddEmployeeDirect(event); return false;" class="p-6 space-y-3.5">
+                <div>
+                    <label for="hrd-add-name" class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
+                    <input type="text" id="hrd-add-name" required placeholder="Contoh: Rina Sari" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="hrd-add-email" class="block text-xs font-semibold text-slate-700 mb-1">Email Akun *</label>
+                        <input type="email" id="hrd-add-email" required placeholder="karyawan@gmail.com" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label for="hrd-add-wa" class="block text-xs font-semibold text-slate-700 mb-1">No. WhatsApp *</label>
+                        <input type="tel" id="hrd-add-wa" required placeholder="6281234567890" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="hrd-add-role" class="block text-xs font-semibold text-slate-700 mb-1">Role Akses *</label>
+                        <select id="hrd-add-role" required class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <!-- Diisi dinamis sesuai wewenang HRD / Webmaster -->
+                        </select>
+                    </div>
+                    <div>
+                        <label for="hrd-add-join-date" class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Mulai Kerja</label>
+                        <input type="date" id="hrd-add-join-date" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="toggleModal('modal-hrd-add-employee')" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                    <button type="submit" id="btn-hrd-add-submit" class="px-5 py-2 text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white rounded-xl shadow-sm">Aktifkan Akun Sekarang</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Edit Data Karyawan oleh HRD / Webmaster -->
+    <div id="modal-hrd-edit-employee" role="dialog" aria-modal="true" aria-labelledby="modal-hrd-edit-employee-title" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden fade-in my-4">
+            <div class="px-6 py-4 border-b border-slate-100 bg-amber-50/80 flex items-center justify-between">
+                <h3 id="modal-hrd-edit-employee-title" class="font-extrabold text-slate-900 text-base flex items-center gap-2">
+                    <i class="fa-solid fa-user-pen text-amber-600"></i>
+                    <span>Edit Data Karyawan (HRD)</span>
+                </h3>
+                <button type="button" aria-label="Tutup dialog" onclick="toggleModal('modal-hrd-edit-employee')" class="jc-touch-btn text-slate-500 hover:text-slate-700">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="form-hrd-edit-employee" onsubmit="handleHrdSaveEditedEmployee(event); return false;" class="p-6 space-y-3.5">
+                <input type="hidden" id="hrd-edit-email-hidden">
+                <div>
+                    <label for="hrd-edit-email-display" class="block text-xs font-semibold text-slate-700 mb-1">Email Akun (Read-Only)</label>
+                    <input type="email" id="hrd-edit-email-display" readonly class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-slate-100 text-slate-500">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="hrd-edit-name" class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
+                        <input type="text" id="hrd-edit-name" required class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label for="hrd-edit-wa" class="block text-xs font-semibold text-slate-700 mb-1">No. WhatsApp</label>
+                        <input type="tel" id="hrd-edit-wa" placeholder="6281234567890" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="hrd-edit-role" class="block text-xs font-semibold text-slate-700 mb-1">Role Akses *</label>
+                        <select id="hrd-edit-role" required class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <!-- Diisi dinamis sesuai wewenang HRD / Webmaster -->
+                        </select>
+                    </div>
+                    <div>
+                        <label for="hrd-edit-join-date" class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Mulai Kerja</label>
+                        <input type="date" id="hrd-edit-join-date" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="toggleModal('modal-hrd-edit-employee')" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                    <button type="submit" class="px-5 py-2 text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white rounded-xl shadow-sm">Simpan Perubahan</button>
+                </div>
+            </form>
         </div>
     </div>
 
