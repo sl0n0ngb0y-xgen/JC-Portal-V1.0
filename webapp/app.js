@@ -405,7 +405,7 @@ const ROLE_PERMISSIONS = {
     },
     KEPALA_GUDANG: {
         label: 'Kepala Gudang',
-        summary: 'Semua modul operasional (Job Tracker, Studio, Meeting, PK, Pinjam Produk, Cuti), buat pengumuman/PK, ACC Pimpinan & ACC Gudang',
+        summary: 'Semua modul operasional, buat pengumuman/PK, kelola SOP/FAQ JC Helper, ACC Pimpinan & ACC Gudang',
         canCreateAnnouncement: true,
         canCreateJob: false,
         canBookStudio: true,
@@ -600,12 +600,26 @@ const BASIC_STAFF_ROLES = new Set([
     'DRIVER'
 ]);
 
+const HELPER_SIDEBAR_ROLES = new Set([
+    'WEBMASTER',
+    'HRD',
+    'KEPALA_GUDANG'
+]);
+
+const HELPER_DOC_MANAGE_ROLES = new Set([
+    'WEBMASTER',
+    'WEB_ADMIN',
+    'HRD',
+    'KEPALA_GUDANG'
+]);
+
 function getRoleAllowedTabs(role) {
     const r = String(role || 'GUEST').toUpperCase();
     if (r === 'GUEST') return new Set(['dashboard']);
     if (r === 'ADMIN_GUDANG') return new Set(['dashboard', 'loan', 'leave']);
     if (BASIC_STAFF_ROLES.has(r)) return new Set(['dashboard', 'knowledge', 'leave']);
-    const allowed = new Set(['dashboard', 'design', 'studio', 'meeting', 'knowledge', 'loan', 'leave', 'helper']);
+    const allowed = new Set(['dashboard', 'design', 'studio', 'meeting', 'knowledge', 'loan', 'leave']);
+    if (HELPER_SIDEBAR_ROLES.has(r)) allowed.add('helper');
     if (r === 'HRD' || r === 'WEBMASTER') allowed.add('hrd');
     if (r === 'WEBMASTER') allowed.add('webmaster');
     return allowed;
@@ -1470,7 +1484,7 @@ function applyRolePermissions() {
     if (btnNewLeave) btnNewLeave.classList.toggle('hidden', isGuest);
 
     // Kontrol tombol & panel JC Helper sesuai RBAC
-    const canManageHelperDocs = ['WEBMASTER', 'WEB_ADMIN', 'HRD'].includes(currentUser.role);
+    const canManageHelperDocs = HELPER_DOC_MANAGE_ROLES.has(currentUser.role);
     const btnNewHelperDoc = document.getElementById('btn-new-helper-doc');
     if (btnNewHelperDoc) btnNewHelperDoc.classList.toggle('hidden', !canManageHelperDocs);
     const isWebmasterRole = currentUser.role === 'WEBMASTER';
@@ -1556,16 +1570,14 @@ function applyRolePermissions() {
             : 'Informasi resmi operasional, promo & kebijakan internal';
     }
 
-    // Jika role terbatas (Admin Gudang / Staff Grup 1 / Guest) sedang berada di tab yang tidak diizinkan, kembalikan ke Dashboard
-    if (isGuest || isAdminGudang || isBasicStaff) {
-        const allViews = ['design', 'studio', 'meeting', 'knowledge', 'loan', 'leave', 'helper', 'hrd', 'webmaster'];
-        const isOnRestricted = allViews.some(tabKey => {
-            if (allowedTabs.has(tabKey)) return false;
-            const el = document.getElementById(`view-${tabKey}`);
-            return el && !el.classList.contains('hidden');
-        });
-        if (isOnRestricted) switchTab('dashboard');
-    }
+    // Jika user sedang berada di tab yang tidak diizinkan oleh role aktifnya, kembalikan ke Dashboard
+    const allViews = ['design', 'studio', 'meeting', 'knowledge', 'loan', 'leave', 'helper', 'hrd', 'webmaster'];
+    const isOnRestricted = allViews.some(tabKey => {
+        if (allowedTabs.has(tabKey)) return false;
+        const el = document.getElementById(`view-${tabKey}`);
+        return el && !el.classList.contains('hidden');
+    });
+    if (isOnRestricted) switchTab('dashboard');
 
     // Update banner info di Job Tracker
     document.getElementById('design-role-banner-title').textContent = `Mode Akses: ${perms.label} (${currentUser.name})`;
@@ -1660,6 +1672,10 @@ function switchTab(tabName) {
         const label = ROLE_PERMISSIONS[currentUser.role]?.label || currentUser.role;
         showToast(`Akses ${label} mencakup Dashboard Utama, Product Knowledge, dan Pengajuan Cuti.`, 'info');
         tabName = 'dashboard';
+    }
+    if (tabName === 'helper' && !allowedTabs.has('helper')) {
+        showToast('Akses ditolak: Menu JC Helper AI di portal khusus Webmaster, HRD & Kepala Gudang.', 'error');
+        return;
     }
     if (tabName === 'hrd' && !canAccessHrdDashboard()) {
         showToast('Akses ditolak: Dashboard HRD hanya untuk HRD & Webmaster.', 'error');
@@ -5009,7 +5025,7 @@ function renderHelperDocs() {
 
     const searchQ = (document.getElementById('filter-helper-docs-search')?.value || '').trim().toLowerCase();
     const typeF = document.getElementById('filter-helper-docs-type')?.value || 'ALL';
-    const canManage = ['WEBMASTER', 'WEB_ADMIN', 'HRD'].includes(currentUser.role);
+    const canManage = HELPER_DOC_MANAGE_ROLES.has(currentUser.role);
 
     const filtered = helperDocs.filter(d => {
         if (typeF !== 'ALL' && d.docType !== typeF) return false;
@@ -5025,7 +5041,7 @@ function renderHelperDocs() {
             <div class="md:col-span-2 py-12 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-300">
                 <i class="fa-solid fa-book-bookmark text-3xl text-slate-500 mb-2"></i>
                 <p class="text-sm font-bold text-slate-700">${helperDocs.length === 0 ? 'Belum ada dokumen SOP / FAQ di JC Helper' : 'Tidak ada SOP / FAQ yang cocok dengan pencarian'}</p>
-                <p class="text-xs text-slate-500 mt-1">${canManage ? 'Klik tombol "Tambah SOP / FAQ" untuk mulai melatih basis pengetahuan JC Helper.' : 'Hubungi HRD / Web Admin / Webmaster untuk menambahkan dokumen SOP baru.'}</p>
+                <p class="text-xs text-slate-500 mt-1">${canManage ? 'Klik tombol "Tambah SOP / FAQ" untuk mulai melatih basis pengetahuan JC Helper.' : 'Hubungi HRD / Kepala Gudang / Webmaster untuk menambahkan dokumen SOP baru.'}</p>
             </div>
         `;
         return;
@@ -5072,8 +5088,8 @@ function renderHelperDocs() {
 }
 
 function openHelperDocModal(docId = '') {
-    if (!['WEBMASTER', 'WEB_ADMIN', 'HRD'].includes(currentUser.role)) {
-        showToast('Hanya Webmaster, Web Admin, atau HRD yang dapat mengelola SOP/FAQ JC Helper.', 'error');
+    if (!HELPER_DOC_MANAGE_ROLES.has(currentUser.role)) {
+        showToast('Hanya Webmaster, Web Admin, HRD, atau Kepala Gudang yang dapat mengelola SOP/FAQ JC Helper.', 'error');
         return;
     }
     const form = document.getElementById('form-helper-doc');
@@ -5094,14 +5110,14 @@ function openHelperDocModal(docId = '') {
     } else {
         if (idEl) idEl.value = '';
         if (titleHeader) titleHeader.textContent = 'Tambah Dokumen SOP / FAQ JC Helper';
-        document.getElementById('helper-doc-division').value = 'Umum';
+        document.getElementById('helper-doc-division').value = currentUser.role === 'KEPALA_GUDANG' ? 'Gudang' : 'Umum';
     }
     toggleModal('modal-helper-doc');
 }
 
 function handleSaveHelperDoc(e) {
     e.preventDefault();
-    if (!['WEBMASTER', 'WEB_ADMIN', 'HRD'].includes(currentUser.role)) {
+    if (!HELPER_DOC_MANAGE_ROLES.has(currentUser.role)) {
         showToast('Akses ditolak.', 'error');
         return;
     }
@@ -6984,7 +7000,7 @@ function buildOnboardingWaMessage(userObj) {
         ``,
         `Langkah pertama setelah login:`,
         `1. Segera ganti password awal (wajib 8 karakter kombinasi huruf & angka).`,
-        `2. Gunakan menu *JC Helper AI* untuk baca SOP kantor & cek sisa cuti.`,
+        `2. Gunakan JC PORTAL untuk cek pengumuman, Product Knowledge, dan pengajuan cuti.`,
         ``,
         `Jika ada kendala login, silakan balas pesan ini ke HRD. Terima kasih!`
     ].join('\n');
