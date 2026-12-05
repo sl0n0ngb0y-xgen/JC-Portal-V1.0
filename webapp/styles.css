@@ -386,7 +386,8 @@ html.dark .border-sky-200\/80 {
     border-color: rgba(56, 189, 248, 0.36) !important;
 }
 html.dark .text-sky-600,
-html.dark .text-sky-700 {
+html.dark .text-sky-700,
+html.dark .text-sky-800 {
     color: var(--dark-accent-sky) !important;
 }
 
@@ -491,6 +492,7 @@ header.jc-sticky-header {
         width: 0 !important;
         min-width: 0 !important;
         opacity: 0;
+        visibility: hidden;
         border-right-width: 0 !important;
         pointer-events: none;
     }
@@ -511,12 +513,13 @@ main.jc-main-content {
     }
 }
 
-/* Target sentuh nyaman pada perangkat layar sentuh */
+/* Target sentuh nyaman pada perangkat layar sentuh (rekomendasi 44x44px) */
 @media (pointer: coarse) {
     button.jc-touch-btn,
+    a.jc-touch-btn,
     td button {
-        min-height: 36px;
-        min-width: 36px;
+        min-height: 44px;
+        min-width: 44px;
     }
 }
 
