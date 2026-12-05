@@ -772,7 +772,7 @@ window.jcApplyRealtimeChange = function(targetName, eventType, keyField, mappedN
                 }
             }
         } else if (targetName === 'onboardingRequests' && eventType === 'INSERT' && mappedNew.status === 'PENDING' && canAccessHrdDashboard()) {
-            showToast(`Pengajuan akses karyawan baru masuk: ${mappedNew.fullName} (${mappedNew.division})`, 'info');
+            showToast(`Pengajuan akses karyawan baru masuk: ${mappedNew.fullName}${mappedNew.division ? ` (${mappedNew.division})` : ''}`, 'info');
         } else if (targetName === 'designOrders' && eventType === 'INSERT' && mappedNew.isUrgent && currentUser.role === 'DESIGNER') {
             showToast(`Order URGENT baru masuk: ${mappedNew.produk}`, 'error');
             if (deviceNotifEnabled) {
@@ -1831,7 +1831,7 @@ document.addEventListener('keydown', (e) => {
 function updateDashboardStats() {
     const isGuest = currentUser.role === 'GUEST';
     const isAdminGudang = currentUser.role === 'ADMIN_GUDANG';
-    const pendingDesigns = designOrders.filter(o => o.status === 'Antrean' || o.status === 'Pending' || o.status === 'Revisi').length;
+    const pendingDesigns = designOrders.filter(o => o.status === 'Antrean' || o.status === 'Dikerjakan' || o.status === 'Pending' || o.status === 'Revisi').length;
     const urgentDesigns = designOrders.filter(o => o.isUrgent && o.status !== 'Selesai' && o.status !== 'Cancel').length;
     const todayStudio = studioBookings.filter(b => b.date === todayStr && b.status !== 'Dibatalkan').length;
     const todayMeeting = meetingBookings.filter(m => m.date === todayStr && m.status !== 'Dibatalkan').length;
@@ -2170,7 +2170,7 @@ function updateDesignRecapCards(ordersInPeriod, yearVal, monthVal) {
 
     document.getElementById('recap-period-label').textContent = periodText;
     document.getElementById('recap-total').textContent = ordersInPeriod.length;
-    document.getElementById('recap-antrean').textContent = ordersInPeriod.filter(o => o.status === 'Antrean').length;
+    document.getElementById('recap-antrean').textContent = ordersInPeriod.filter(o => o.status === 'Antrean' || o.status === 'Dikerjakan').length;
     document.getElementById('recap-pending').textContent = ordersInPeriod.filter(o => o.status === 'Pending').length;
     document.getElementById('recap-revisi').textContent = ordersInPeriod.filter(o => o.status === 'Revisi').length;
     document.getElementById('recap-selesai').textContent = ordersInPeriod.filter(o => o.status === 'Selesai').length;
@@ -2179,6 +2179,7 @@ function updateDesignRecapCards(ordersInPeriod, yearVal, monthVal) {
 const STATUS_STYLES = {
     design: {
         Antrean: 'bg-slate-100 text-slate-700 border-slate-200',
+        Dikerjakan: 'bg-sky-50 text-sky-700 border-sky-200',
         Pending: 'bg-amber-50 text-amber-700 border-amber-200',
         Revisi: 'bg-purple-50 text-purple-700 border-purple-200',
         Selesai: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -2411,6 +2412,7 @@ function renderDesignTable() {
                 <td class="py-3.5 px-4 whitespace-nowrap">
                     <select onchange="updateOrderStatus('${safeId}', this.value)" ${(!perms.canEditDesignProgress || isLockedDone) ? 'disabled' : ''} title="${isLockedDone ? 'Order sudah Selesai (Read-Only kecuali Revisi & ACC)' : ''}" class="text-xs font-semibold border rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-75 disabled:cursor-not-allowed block ${statusColor}">
                         <option value="Antrean" ${order.status === 'Antrean' ? 'selected' : ''}>Antrean</option>
+                        <option value="Dikerjakan" ${order.status === 'Dikerjakan' ? 'selected' : ''}>Dikerjakan</option>
                         <option value="Pending" ${order.status === 'Pending' ? 'selected' : ''}>Pending</option>
                         <option value="Revisi" ${order.status === 'Revisi' ? 'selected' : ''}>Revisi</option>
                         <option value="Selesai" ${order.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
@@ -2484,6 +2486,7 @@ function renderDesignTable() {
                             <span class="block text-[11px] font-bold text-slate-500 mb-1">Status${(order.status === 'Selesai' && completedTimeHHMM) ? ` (${escHtml(completedTimeHHMM)})` : ''}</span>
                             <select aria-label="Status Order ${safeId}" onchange="updateOrderStatus('${safeId}', this.value)" ${(!perms.canEditDesignProgress || isLockedDone) ? 'disabled' : ''} class="w-full text-xs font-semibold border rounded-xl px-2.5 py-2 disabled:opacity-75 ${statusColor}">
                                 <option value="Antrean" ${order.status === 'Antrean' ? 'selected' : ''}>Antrean</option>
+                                <option value="Dikerjakan" ${order.status === 'Dikerjakan' ? 'selected' : ''}>Dikerjakan</option>
                                 <option value="Pending" ${order.status === 'Pending' ? 'selected' : ''}>Pending</option>
                                 <option value="Revisi" ${order.status === 'Revisi' ? 'selected' : ''}>Revisi</option>
                                 <option value="Selesai" ${order.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
@@ -2683,13 +2686,37 @@ function updateOrderPic(orderId, newPic) {
         return;
     }
     order.pic = newPic;
+    const updates = { PIC: newPic };
+    let statusChangedTo = '';
+
+    const hasAssignedPic = Boolean(newPic && newPic !== 'Belum Ditugaskan');
+    if (hasAssignedPic && (order.status === 'Antrean' || order.status === 'Pending')) {
+        order.status = 'Dikerjakan';
+        updates.Status = 'Dikerjakan';
+        statusChangedTo = 'Dikerjakan';
+        if (!order.startedAt) {
+            order.startedAt = getNowTimestampISO();
+            updates.Waktu_Mulai = order.startedAt;
+        }
+    } else if (!hasAssignedPic && order.status === 'Dikerjakan') {
+        order.status = 'Antrean';
+        updates.Status = 'Antrean';
+        statusChangedTo = 'Antrean';
+    }
+
     if (IS_GAS_ENV) {
-        runGas('updateDesignOrderFields', [orderId, { PIC: newPic }]);
+        runGas('updateDesignOrderFields', [orderId, updates]);
     }
     renderDesignTable();
     populateDesignerEvalFilters(false);
     renderDesignerEvaluation();
-    showToast(`PIC Desainer ${orderId} diubah ke ${newPic}`, 'info');
+    updateDashboardStats();
+    showToast(
+        statusChangedTo
+            ? `PIC Desainer ${orderId} diubah ke ${newPic} • Status otomatis: ${statusChangedTo}`
+            : `PIC Desainer ${orderId} diubah ke ${newPic}`,
+        'info'
+    );
 }
 
 function updateOrderStatus(orderId, newStatus) {
@@ -2926,6 +2953,7 @@ function renderDesignerEvaluation() {
             const endDisplay = o.completedAt ? formatTimestampShortID(o.completedAt) : (o.status === 'Selesai' ? 'Tercatat Selesai' : '-');
             let stCls = 'bg-slate-100 text-slate-700';
             if (o.status === 'Selesai') stCls = 'bg-emerald-100 text-emerald-800';
+            else if (o.status === 'Dikerjakan') stCls = 'bg-sky-100 text-sky-800';
             else if (o.status === 'Pending') stCls = 'bg-amber-100 text-amber-800';
             else if (o.status === 'Revisi') stCls = 'bg-purple-100 text-purple-800';
             else if (o.status === 'Cancel') stCls = 'bg-rose-100 text-rose-800';
@@ -6735,8 +6763,6 @@ function populateHrdRoleSelect(selectId, selectedVal = 'ADMIN_MP') {
 function openOnboardingRequestModal() {
     const form = document.getElementById('form-onboarding-request');
     if (form) form.reset();
-    const joinEl = document.getElementById('onb-join-date');
-    if (joinEl) joinEl.value = todayStr;
     const fb = document.getElementById('onb-feedback-box');
     if (fb) {
         fb.className = 'hidden p-3 rounded-xl text-xs font-semibold';
@@ -6760,8 +6786,8 @@ function handleSubmitOnboardingRequest(e) {
         fullName: (document.getElementById('onb-name')?.value || '').trim(),
         email: (document.getElementById('onb-email')?.value || '').trim().toLowerCase(),
         wa: (document.getElementById('onb-wa')?.value || '').trim(),
-        division: (document.getElementById('onb-division')?.value || '').trim(),
-        joinDate: (document.getElementById('onb-join-date')?.value || '').trim(),
+        division: '',
+        joinDate: '',
         notes: (document.getElementById('onb-notes')?.value || '').trim()
     };
 
@@ -6777,8 +6803,8 @@ function handleSubmitOnboardingRequest(e) {
         fb.textContent = msg;
     };
 
-    if (!payload.fullName || !payload.email || !payload.wa || !payload.division) {
-        showFb('Nama lengkap, Email, No. WhatsApp, dan Divisi wajib diisi.', false);
+    if (!payload.fullName || !payload.email || !payload.wa) {
+        showFb('Nama lengkap, Email, dan No. WhatsApp wajib diisi.', false);
         return;
     }
 
@@ -6796,8 +6822,6 @@ function handleSubmitOnboardingRequest(e) {
             showFb(res.message || 'Pengajuan akses berhasil dikirim! Silakan tunggu konfirmasi HRD via WhatsApp.', true);
             const form = document.getElementById('form-onboarding-request');
             if (form) form.reset();
-            const joinEl = document.getElementById('onb-join-date');
-            if (joinEl) joinEl.value = todayStr;
         } else {
             showFb((res && res.message) || 'Gagal mengirim pengajuan akses.', false);
         }
@@ -6927,7 +6951,7 @@ function renderHrdOnboardingView() {
         } else {
             pendingTbody.innerHTML = pendingList.map(req => {
                 const safeId = escHtml(req.id);
-                const guessedRole = guessDefaultRoleFromDivision(req.division);
+                const guessedRole = guessDefaultRoleFromDivision(req.division || req.notes);
                 const roleOpts = assignableRoles.map(r =>
                     `<option value="${escHtml(r.key)}" ${r.key === guessedRole ? 'selected' : ''}>${escHtml(r.label)}</option>`
                 ).join('');
@@ -6937,13 +6961,13 @@ function renderHrdOnboardingView() {
                             <p class="font-extrabold text-slate-900">${escHtml(req.fullName)}</p>
                             <p class="text-[11px] text-slate-500">${escHtml(req.email)}</p>
                         </td>
-                        <td class="py-3 px-4">
-                            <p class="font-semibold text-slate-800">${escHtml(req.wa || '-')}</p>
-                            <p class="text-[11px] text-slate-500">${escHtml(req.division || '-')}</p>
-                        </td>
                         <td class="py-3 px-4 max-w-xs">
-                            <p class="font-semibold text-slate-800">${req.joinDate ? escHtml(formatDateID(req.joinDate)) : '-'}</p>
+                            <p class="font-semibold text-slate-800">${escHtml(req.wa || '-')}</p>
                             <p class="text-[11px] text-slate-500 mt-0.5">${escHtml(req.notes || 'Tidak ada catatan')}</p>
+                            <span class="inline-block mt-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">Tgl Masuk: Otomatis saat ACC</span>
+                        </td>
+                        <td class="py-3 px-4 whitespace-nowrap">
+                            <input type="text" id="onb-div-d-${safeId}" value="${escHtml(req.division || '')}" aria-label="Divisi atau Toko untuk ${escHtml(req.fullName)}" placeholder="Misal: Gudang / Godwin..." class="w-40 text-xs font-medium border border-slate-200 rounded-xl px-2.5 py-1.5 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
                         </td>
                         <td class="py-3 px-4 whitespace-nowrap">
                             <select id="onb-role-d-${safeId}" aria-label="Pilih role untuk ${escHtml(req.fullName)}" class="text-xs font-semibold border border-slate-200 rounded-xl px-2.5 py-1.5 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
@@ -6967,7 +6991,7 @@ function renderHrdOnboardingView() {
             if (pendingMobile) {
                 pendingMobile.innerHTML = pendingList.map(req => {
                     const safeId = escHtml(req.id);
-                    const guessedRole = guessDefaultRoleFromDivision(req.division);
+                    const guessedRole = guessDefaultRoleFromDivision(req.division || req.notes);
                     const roleOpts = assignableRoles.map(r =>
                         `<option value="${escHtml(r.key)}" ${r.key === guessedRole ? 'selected' : ''}>${escHtml(r.label)}</option>`
                     ).join('');
@@ -6980,9 +7004,10 @@ function renderHrdOnboardingView() {
                                 </div>
                                 <span class="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">Pending</span>
                             </div>
-                            <p class="text-xs text-slate-700"><strong>WA:</strong> ${escHtml(req.wa || '-')} • <strong>Divisi:</strong> ${escHtml(req.division || '-')}</p>
-                            <p class="text-[11px] text-slate-500">Tgl Masuk: ${req.joinDate ? escHtml(formatDateID(req.joinDate)) : '-'} ${req.notes ? `• ${escHtml(req.notes)}` : ''}</p>
+                            <p class="text-xs text-slate-700"><strong>WA:</strong> ${escHtml(req.wa || '-')} ${req.notes ? `• ${escHtml(req.notes)}` : ''}</p>
+                            <p class="text-[11px] font-semibold text-emerald-700">Tgl Masuk terisi otomatis saat di-ACC HRD</p>
                             <div class="pt-2 border-t border-slate-100 flex flex-col gap-2">
+                                <input type="text" id="onb-div-m-${safeId}" value="${escHtml(req.division || '')}" aria-label="Divisi atau Toko mobile untuk ${escHtml(req.fullName)}" placeholder="Isi Divisi / Toko (opsional)..." class="w-full text-xs font-medium border border-slate-200 rounded-xl px-3 py-2 bg-white text-slate-800">
                                 <select id="onb-role-m-${safeId}" aria-label="Pilih role mobile untuk ${escHtml(req.fullName)}" class="w-full text-xs font-semibold border border-slate-200 rounded-xl px-3 py-2 bg-white text-slate-800">
                                     ${roleOpts}
                                 </select>
@@ -7113,24 +7138,30 @@ function handleApproveOnboarding(reqId, mode = 'd') {
     const req = onboardingRequests.find(r => r.id === reqId);
     if (!req) return;
     const sel = document.getElementById(`onb-role-${mode}-${reqId}`);
-    const chosenRole = sel ? sel.value : guessDefaultRoleFromDivision(req.division);
+    const divInput = document.getElementById(`onb-div-${mode}-${reqId}`);
+    const chosenRole = sel ? sel.value : guessDefaultRoleFromDivision(req.division || req.notes);
+    const roleLabel = ROLE_PERMISSIONS[chosenRole]?.label || chosenRole;
+    const finalDivision = (divInput ? divInput.value.trim() : '') || req.division || roleLabel;
+
     if (currentUser.role !== 'WEBMASTER' && chosenRole === 'WEBMASTER') {
         showToast('HRD tidak berwenang menetapkan role Webmaster.', 'error');
         return;
     }
 
-    const roleLabel = ROLE_PERMISSIONS[chosenRole]?.label || chosenRole;
-    if (!window.confirm(`Aktifkan akun untuk ${req.fullName} (${req.email}) dengan role ${roleLabel}?\nPassword awal otomatis: ${DEFAULT_USER_PASSWORD}`)) {
+    if (!window.confirm(`Aktifkan akun untuk ${req.fullName} (${req.email}) dengan role ${roleLabel}?\nDivisi/Toko: ${finalDivision}\nTgl Mulai Kerja: Otomatis (${formatDateID(todayStr)})\nPassword awal: ${DEFAULT_USER_PASSWORD}`)) {
         return;
     }
 
-    runGas('approveOnboardingRequest', [reqId, chosenRole, {}], res => {
+    runGas('approveOnboardingRequest', [reqId, chosenRole, { division: finalDivision }], res => {
         if (!res || !res.success) {
             showToast((res && res.message) || 'Gagal mengaktifkan akun karyawan.', 'error');
             return;
         }
+        const approvedJoinDate = (res.user && res.user.joinDate) || todayStr;
         req.status = 'APPROVED';
         req.assignedRole = chosenRole;
+        req.division = finalDivision;
+        req.joinDate = approvedJoinDate;
         req.reviewedBy = currentUser.name;
         req.reviewedAt = getNowTimestampISO();
 
@@ -7139,7 +7170,7 @@ function handleApproveOnboarding(reqId, mode = 'd') {
             name: req.fullName,
             role: chosenRole,
             wa: req.wa,
-            joinDate: req.joinDate || '',
+            joinDate: approvedJoinDate,
             isDefaultPassword: true
         };
         const idx = registeredUsers.findIndex(u => u.email.toLowerCase() === newUser.email.toLowerCase());
@@ -7148,7 +7179,7 @@ function handleApproveOnboarding(reqId, mode = 'd') {
 
         renderHrdDashboard(false);
         if (activePortalTab === 'webmaster') renderWebmasterUsers();
-        showToast(`Akun ${newUser.name} berhasil diaktifkan!`, 'success');
+        showToast(`Akun ${newUser.name} berhasil diaktifkan (Tgl Masuk: ${formatDateID(approvedJoinDate)})!`, 'success');
         showHrdHandoverBar(newUser);
     }, () => {
         showToast('Gagal menghubungi server onboarding.', 'error');

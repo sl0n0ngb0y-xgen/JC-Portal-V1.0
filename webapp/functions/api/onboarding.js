@@ -41,6 +41,10 @@ function sanitizeJoinDate(raw) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
 }
 
+function getTodayWibISO() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+}
+
 async function verifyHrdOrWebmaster(supabaseUrl, secretKey, authHeader) {
   const token = (authHeader || '').replace(/^Bearer\s+/i, '').trim();
   if (!token) return null;
@@ -119,9 +123,6 @@ export async function onRequestPost(context) {
     }
     if (wa.length < 9 || wa.length > 16) {
       return jsonRes({ success: false, message: 'Nomor WhatsApp wajib diisi (contoh: 0812... atau 62812...).' }, 400);
-    }
-    if (!division) {
-      return jsonRes({ success: false, message: 'Divisi / Toko wajib dipilih atau diisi.' }, 400);
     }
 
     // Anti-spam: batasi max 12 pengajuan PENDING dalam 10 menit terakhir
@@ -222,7 +223,9 @@ export async function onRequestPost(context) {
     const finalName = String(body.fullName || target.full_name || '').trim();
     const finalEmail = String(target.email || '').trim().toLowerCase();
     const finalWa = normalizeWa(body.wa !== undefined ? body.wa : target.wa);
-    const finalJoinDate = sanitizeJoinDate(body.joinDate !== undefined ? body.joinDate : target.join_date);
+    const finalDivision = String(body.division !== undefined ? body.division : (target.division || '')).trim().slice(0, 100);
+    // Tanggal mulai kerja otomatis terisi tanggal hari ACC (WIB) jika belum ditentukan manual
+    const finalJoinDate = sanitizeJoinDate(body.joinDate !== undefined ? body.joinDate : target.join_date) || getTodayWibISO();
 
     // Pastikan belum ada di users_role
     const dupUserRes = await fetch(
@@ -279,6 +282,7 @@ export async function onRequestPost(context) {
         assigned_role: assignedRole,
         full_name: finalName,
         wa: finalWa,
+        division: finalDivision,
         join_date: finalJoinDate,
         reviewed_by: actor.name,
         reviewed_at: nowIso,
